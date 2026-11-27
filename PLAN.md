@@ -265,4 +265,4 @@ The project orbprop is now didi: package `didi/`, distribution `didi`, environme
 Done with `tools/rename_to_didi.py` (39 files). No `orbprop` remains outside git history. There is no CI configuration to update. Delete `~/.cache/orbprop` by hand.
 Test files run one at a time after the rename: 172 passed, 1 skipped, 1 failed. The failure is
 `test_ensemble.py::test_chunked_ensemble_equals_the_unchunked_one_including_the_padded_last_chunk` and fails the same way before the rename (JAX 0.12.1):
-chunked and unchunked positions differ by 1.8e-12 km at 14 100 km, one float64 spacing, against an absolute tolerance of 1e-12. The tolerance should be relative.
+chunked and unchunked positions differ by 1.8e-12 km at 14 100 km, one float64 spacing, against an absolute tolerance of 1e-12. Fixed: the state comparisons in test_ensemble.py are now relative (1e-15 of the largest value).

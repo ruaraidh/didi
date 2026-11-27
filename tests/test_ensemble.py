@@ -40,7 +40,9 @@ def test_chunked_ensemble_equals_the_unchunked_one_including_the_padded_last_chu
     t = T0 + np.array([1000.0, 30000.0, 60000.0])
     full = np.asarray(P(X, srp_coeff=k, t_out=t))
     for chunk in (1, 3, 7, 100):
-        assert np.abs(np.asarray(P(X, srp_coeff=k, t_out=t, chunk=chunk)) - full).max() < 1e-12
+        # the same arithmetic in batches of another size: XLA may round differently by a float64 spacing or so (1.8e-12 km
+        # at 14 100 km), so compare relative to the largest value, as the sensitivity test below does
+        assert np.abs(np.asarray(P(X, srp_coeff=k, t_out=t, chunk=chunk)) - full).max() < 1e-15 * np.abs(full).max()
     with pytest.raises(ValueError, match="chunk"):
         P(X, t_out=t, chunk=0)
 
@@ -51,7 +53,7 @@ def test_chunked_sensitivities_equal_the_unchunked_ones():
     t = T0 + np.array([30000.0, 60000.0])
     a, ja = P.sensitivities(X, 0.02, t_out=t)
     b, jb = P.sensitivities(X, 0.02, t_out=t, chunk=2)
-    assert np.abs(np.asarray(a) - np.asarray(b)).max() < 1e-12 and np.abs(np.asarray(ja) - np.asarray(jb)).max() < 1e-12 * np.abs(np.asarray(ja)).max()
+    assert np.abs(np.asarray(a) - np.asarray(b)).max() < 1e-15 * np.abs(np.asarray(a)).max() and np.abs(np.asarray(ja) - np.asarray(jb)).max() < 1e-12 * np.abs(np.asarray(ja)).max()
 
 
 # ------------------------------------------------------------------------------------------------------------------ derivatives
