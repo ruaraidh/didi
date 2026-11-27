@@ -1,0 +1,51 @@
+# didi tests: one job per test file, as CLAUDE.md asks ("one pytest process per test file"). The list of files is read from tests/,
+# so a new test file runs without editing this workflow.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:                       # a new push to a branch cancels the run still going on it
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAX_PLATFORMS: cpu
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      files: ${{ steps.ls.outputs.files }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ls
+        run: echo "files=$(ls tests/test_*.py | xargs -n1 basename | sed 's/\.py$//' | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  tests:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        file: ${{ fromJSON(needs.list.outputs.files) }}
+    name: ${{ matrix.file }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: JAX compilation cache (tests/conftest.py writes it to .jax_cache)
+        uses: actions/cache@v4
+        with:
+          path: .jax_cache
+          key: jax-${{ matrix.file }}-${{ hashFiles('pyproject.toml') }}-${{ github.sha }}
+          restore-keys: jax-${{ matrix.file }}-${{ hashFiles('pyproject.toml') }}-
+      - run: python -m pip install -e ".[test]"
+      - run: python -c "import jax; print('jax', jax.__version__, jax.devices())"
+      - run: python -m pytest -q -p no:cacheprovider "tests/${{ matrix.file }}.py"
