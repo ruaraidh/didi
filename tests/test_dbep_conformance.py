@@ -53,6 +53,12 @@ def test_descriptor_and_requirement_check(case):
     dbep.check(dbep.Requires("orbital/1", level=0, roles=("position", "velocity"), state=native, controls=("dv", "acc"),
                              params=("cr_a_m", "gm:EARTH"), estimated=("cr_a_m", "gm:EARTH", "gm:SUN", "gm:MOON")), d)
     assert d.ephemeris == "de440" and d.capabilities.level == 0 and not d.capabilities.dense
+    frame = "RTN:EARTH" if a.dv_frame == "RTN" else "ICRF"
+    assert {c.name: c.frame for c in d.controls} == {"dv": frame, "acc": "ICRF"}
+    dbep.check(dbep.Requires("orbital/1", control_frames=(("dv", frame),)), d)
+    wrong = "ICRF" if frame != "ICRF" else "RTN:EARTH"
+    with pytest.raises(dbep.DBEPMismatch, match="frame"):                  # a consumer that expects the other frame is refused
+        dbep.check(dbep.Requires("orbital/1", control_frames=(("dv", wrong),)), d)
     dbep.check_meta(a, z, u, T0, dt, P)
 
 
