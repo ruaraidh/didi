@@ -258,3 +258,11 @@ To do, in order:
 
 Risk: the Apophis ephemeris segment ends 2 days before the 2029 encounter; targets at or after the Earth encounter need the piecewise segment. Rendezvous targets are fine.
 Effort guess: 1-3 about 1-2 days, 4 about 1 day, 5 a design decision, 6 1-2 days.
+
+## Rename to didi (MIGRATION.md step 0, done 2026-11-27)
+
+The project orbprop is now didi: package `didi/`, distribution `didi`, environment variables `DIDI_JAX_CACHE`, `DIDI_NO_CACHE`, `DIDI_DE`, cache folder `~/.cache/didi`.
+Done with `tools/rename_to_didi.py` (39 files). No `orbprop` remains outside git history. There is no CI configuration to update. Delete `~/.cache/orbprop` by hand.
+Test files run one at a time after the rename: 172 passed, 1 skipped, 1 failed. The failure is
+`test_ensemble.py::test_chunked_ensemble_equals_the_unchunked_one_including_the_padded_last_chunk` and fails the same way before the rename (JAX 0.12.1):
+chunked and unchunked positions differ by 1.8e-12 km at 14 100 km, one float64 spacing, against an absolute tolerance of 1e-12. The tolerance should be relative.
