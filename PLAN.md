@@ -281,3 +281,14 @@ shadow, RTN impulse) and a cislunar case, at a 2026 epoch, every block to 1e-6 i
 the Propagator's arc to 1e-9 km; RTN impulse, piecewise acceleration, refusals and status bits tested. Cost: about 10 s to compile, 1 ms per step after.
 Found on the way: dbep 0.6.1 checked small Jacobian blocks of large parameters absolutely (fixed in dbep 0.6.2).
 DBE-P 0.7 (2026-11-27): the adapter declares the frame of its controls (`Control.frame`): `dv` is "ICRF" or "RTN:<CENTRAL BODY>", `acc` "ICRF".
+
+## Dense output (MIGRATION.md step 2, done 2026-11-27)
+
+`Adapter` step results have `dense(t_vec, partials)`: the RK8 nodes of the step are recomputed and each epoch is one partial RK8 step from the
+node before it (as `Propagator` does), so dense output is as accurate as the nodes and equals the step at its end. `partials=False` propagates
+no tangent; `partials=True` carries the node tangents in one forward pass for all epochs, and J["dt"] (derivative with respect to each epoch's
+offset) comes from one jvp. Capability level 2. Memory bound in the module docstring: (n + 1) x 6 node states, times the number of
+differentiated columns with partials. Checks (`tests/test_dbep_conformance.py`, dbep 0.7.2): `check_dense` and `check_chaining` on both cases
+with the tolerance taken from the step's measured accuracy (1000 times the step-halving change, at least 1e-12; measured differences 4e-16
+relative per block); dense states equal separate steps on node epochs; J["dt"] of dense output against finite differences.
+Found on the way: dbep's `check_dense` used one absolute tolerance and compared piecewise controls at the half step (fixed in dbep 0.7.2).
