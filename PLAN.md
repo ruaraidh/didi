@@ -1,6 +1,6 @@
 # Orbit propagator: project plan
 
-Working name: `orbprop`. A fast, differentiable, batched numerical orbit propagator in JAX, built from parts of gogo.
+Working name: `didi`. A fast, differentiable, batched numerical orbit propagator in JAX, built from parts of gogo.
 Status: plan agreed in discussion on 2026-11-20; nothing beyond data extraction is built yet.
 
 ## 1. Goal
@@ -45,7 +45,7 @@ Out of scope for now: LEO (drag, high-degree Earth field), relativity, attitude-
 ## 4. Architecture
 
 ```
-orbprop/
+didi/
   ephemeris/   Chebyshev loader; JAX evaluation; hoisted table builder (positions, rotations at every stage time)
   gravity/     SHADR loader; normalised harmonics (Pines/Cunningham recursion); point masses; third-body terms
   orientation/ simple IAU pole and prime meridian per body
@@ -235,7 +235,7 @@ Trade-off measured in docs/integrate.md: first calls 3-8x cheaper, repeated call
 ## OEM validation and Apophis (done)
 
 `examples/spacecraft_oem_validation.ipynb` validates the propagator against a spacecraft OEM (manoeuvres from state jumps, SRP calibration with mass depletion via
-`Arc.srp_scale`, chains through the burns, harmonic degree, arrival at Apophis). `orbprop.ephemeris.oem` reads OEM files and fits them to Chebyshev segments;
+`Arc.srp_scale`, chains through the burns, harmonic degree, arrival at Apophis). `didi.ephemeris.oem` reads OEM files and fits them to Chebyshev segments;
 `Ephemeris.with_segment` adds them as bodies; `with_apophis()` ships the Apophis segment (ends 2029-04-11, before the unresolved encounter). Still open: the unexplained 4 % SRP
 factor, the 3 km / 2 mm/s state error at the Earth exit, and a piecewise segment for the 2029 encounter.
 

@@ -1,8 +1,8 @@
 """Events: crossing epochs and their derivatives."""
 import numpy as np
 
-from orbprop.forces import ForceModel
-from orbprop.integrate import Arc, Propagator
+from didi.forces import ForceModel
+from didi.integrate import Arc, Propagator
 
 from test_integrate import EPH, MU, T0, kepler, x_ecc
 

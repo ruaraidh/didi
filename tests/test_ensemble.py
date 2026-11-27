@@ -8,11 +8,11 @@ import pytest
 from scipy.integrate import solve_ivp
 
 sys.path.insert(0, str(Path(__file__).parent))
-from orbprop import DATA_DIR
-from orbprop.ephemeris import Ephemeris, build_table, rows_at
-from orbprop.forces import ForceModel
-from orbprop.gravity import load_shadr
-from orbprop.integrate import Arc, Propagator
+from didi import DATA_DIR
+from didi.ephemeris import Ephemeris, build_table, rows_at
+from didi.forces import ForceModel
+from didi.gravity import load_shadr
+from didi.integrate import Arc, Propagator
 
 EPH = Ephemeris.load()
 T0 = 3.0e8

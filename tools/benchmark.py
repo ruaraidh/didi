@@ -9,12 +9,12 @@ import time
 import jax
 import numpy as np
 
-import orbprop
-from orbprop import DATA_DIR
-from orbprop.ephemeris import Ephemeris
-from orbprop.forces import ForceModel
-from orbprop.gravity import load_shadr
-from orbprop.integrate import Arc, Propagator
+import didi
+from didi import DATA_DIR
+from didi.ephemeris import Ephemeris
+from didi.forces import ForceModel
+from didi.gravity import load_shadr
+from didi.integrate import Arc, Propagator
 
 
 def timed(fn):

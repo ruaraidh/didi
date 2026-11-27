@@ -1,9 +1,9 @@
-# orbprop
+# didi
 
 Fast, differentiable, batched numerical orbit propagation in JAX. Plan, decisions and phases: `PLAN.md`.
 
     pip install -e .[test]
-    python -m pytest -q                 # tests (compile cache in .jax_cache; ORBPROP_NO_CACHE=1 for a cold run)
+    python -m pytest -q                 # tests (compile cache in .jax_cache; DIDI_NO_CACHE=1 for a cold run)
 
 Data (`data/`): DE440 Chebyshev coefficients 2000-2100 and DE431 GM values, extracted with `tools/extract_chebyshev.py` and `tools/read_gm.py`.
 Conventions: km, s, kg; time is TDB seconds past J2000; axes are those of the DE ephemeris (ICRF).

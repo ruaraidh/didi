@@ -10,8 +10,8 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from orbprop.constants import DAY_S
-from orbprop.orientation import iau_model
+from didi.constants import DAY_S
+from didi.orientation import iau_model
 
 import ephemeris_np as eph
 

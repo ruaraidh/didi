@@ -9,7 +9,7 @@ Sources (the constants are copied from the NAIF text PCK `pck00011.tpc`, which f
   * Earth: the IAU polynomial expressions (no nutation or polar motion, no UT1-TT: an accuracy of a fraction of a degree).
   * Moon: the IAU 2009 series (13 trigonometric terms, the libration), as kept in pck00011.tpc. A mean Earth / polar axis frame.
   * Mars: the IAU 2015 model (Kuchynka et al. 2014), with its trigonometric terms. Note: a gravity field is defined in the frame of the
-    pole and prime meridian used when it was fitted; the Mars file loaded in `orbprop` may use an older IAU Mars model (about 0.2 deg different).
+    pole and prime meridian used when it was fitted; the Mars file loaded in `didi` may use an older IAU Mars model (about 0.2 deg different).
 
 The rotation is the SPICE one: M = R3(W) R1(90 deg - dec) R3(90 deg + ra), with
     ra  = ra0  + ra1 T + ra2 T^2   + sum_k a_k sin(theta_k)         (T: Julian centuries of TDB past J2000)

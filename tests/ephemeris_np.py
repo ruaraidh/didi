@@ -3,7 +3,7 @@ Positions in km, ICRF axes; t in TDB seconds past J2000 (arrays allowed, within 
 import numpy as np
 from numpy.polynomial import chebyshev as C
 
-import orbprop
+import didi
 
 _DATA = None
 
@@ -11,7 +11,7 @@ _DATA = None
 def _data():
     global _DATA
     if _DATA is None:
-        _DATA = np.load(orbprop.DATA_DIR / "de440_2000_2100.npz")
+        _DATA = np.load(didi.DATA_DIR / "de440_2000_2100.npz")
     return _DATA
 
 

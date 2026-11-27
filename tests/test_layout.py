@@ -1,7 +1,7 @@
 """auto_propagator: the change of central body from the trajectory, tuned steps."""
 import numpy as np
 
-from orbprop.integrate import auto_propagator, geometric_edges, sphere_of_influence
+from didi.integrate import auto_propagator, geometric_edges, sphere_of_influence
 
 from test_integrate import EPH, MU, T0, x_ecc
 

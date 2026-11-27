@@ -9,7 +9,7 @@ The "universe" (the ephemeris, the gravity fields, the constants, the force-mode
 
 so a new epoch, a new layout, a new step count, a new number of arcs, impulses or outputs never compiles again: only a new force-model structure,
 a new number of samples (use `chunk`) or a new set of derivative columns does. The kernels are shared by all
-propagators (module-level registry), and the persistent XLA cache (`orbprop.enable_cache()`) keeps them across sessions."""
+propagators (module-level registry), and the persistent XLA cache (`didi.enable_cache()`) keeps them across sessions."""
 from __future__ import annotations
 
 import math

@@ -1,10 +1,10 @@
 # Gravity fields (phase 1)
 
 ```python
-import orbprop
-from orbprop.gravity import load_shadr
+import didi
+from didi.gravity import load_shadr
 
-earth = load_shadr(orbprop.DATA_DIR / "gravity" / "earth_n80.tab", degree=8, name="earth")
+earth = load_shadr(didi.DATA_DIR / "gravity" / "earth_n80.tab", degree=8, name="earth")
 a = earth.acceleration(r_fixed_km)                  # km/s^2, body-fixed axes, includes the central term
 a_pert = earth.acceleration(r_fixed_km, min_degree=2)   # harmonics only, when the point mass is added elsewhere
 U = earth.potential(r_fixed_km)                     # km^2/s^2, a = grad U

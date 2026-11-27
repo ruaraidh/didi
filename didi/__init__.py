@@ -1,4 +1,4 @@
-"""orbprop: a fast, differentiable, batched numerical orbit propagator (JAX).
+"""didi: a fast, differentiable, batched numerical orbit propagator (JAX).
 
 Layout (see PLAN.md): `ephemeris` (Chebyshev bodies, hoisted tables), `gravity` (spherical harmonics, point masses), `orientation` (IAU
 pole and prime meridian), `forces` (SRP, thrust), `integrate` (RK8 arcs, impulses, dense output), `ensemble` (vmap over samples,

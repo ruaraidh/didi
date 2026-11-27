@@ -1,9 +1,9 @@
 """ForceModel.gm_central overrides the ephemeris GM in the central point-mass term only."""
 import numpy as np
 import jax.numpy as jnp
-from orbprop.ephemeris import body_gm
-from orbprop.forces import ForceModel
-from orbprop.forces import point_mass
+from didi.ephemeris import body_gm
+from didi.forces import ForceModel
+from didi.forces import point_mass
 
 
 class _Table:

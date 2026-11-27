@@ -1,9 +1,9 @@
 """Step-size control: the embedded error estimate, `Propagator.check` and `Propagator.tune`."""
 import numpy as np
 
-from orbprop.forces import ForceModel
-from orbprop.integrate import Arc, Propagator
-from orbprop.integrate.dop853 import E3, E5
+from didi.forces import ForceModel
+from didi.integrate import Arc, Propagator
+from didi.integrate.dop853 import E3, E5
 
 from test_integrate import EPH, MU, T0, kepler, x_ecc
 

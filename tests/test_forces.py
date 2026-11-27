@@ -10,12 +10,12 @@ from scipy.integrate import solve_ivp
 sys.path.insert(0, str(Path(__file__).parent))
 import ephemeris_np as ref
 
-from orbprop import DATA_DIR
-from orbprop.constants import AU_KM
-from orbprop.ephemeris import Ephemeris, body_gm, build_table
-from orbprop.forces import ForceModel, central, srp, third_body, visible_fraction
-from orbprop.gravity import GravityField, load_shadr
-from orbprop.orientation import iau_model
+from didi import DATA_DIR
+from didi.constants import AU_KM
+from didi.ephemeris import Ephemeris, body_gm, build_table
+from didi.forces import ForceModel, central, srp, third_body, visible_fraction
+from didi.gravity import GravityField, load_shadr
+from didi.orientation import iau_model
 
 EPH = Ephemeris.load()
 EARTH8 = load_shadr(DATA_DIR / "gravity" / "earth_n80.tab", degree=8, name="earth")

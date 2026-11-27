@@ -4,7 +4,7 @@ Fixed-step RK8 (the 12-stage Dormand-Prince coefficients of DOP853's order-8 sol
 arc boundaries, output at arbitrary epochs.
 
 ```python
-from orbprop.integrate import Arc, Propagator
+from didi.integrate import Arc, Propagator
 
 arcs = (Arc(model_earth, t0, t1, nominal_radius_km=42164.0, step_factor=0.1),   # step = 0.1 * sqrt(R^3/GM)
         Arc(model_moon,  t1, t2, step=300.0))                                    # or an explicit step [s]; the central body may change
@@ -28,7 +28,7 @@ states = prop(x0, srp_coeff=0.02, dv=[dv1], t_out=times)       # (N, T, 6); (T, 
 * **What compiles.** With `Propagator`: only a new force-model structure (central body, third bodies, harmonic field object, SRP, occulters), a new
   number of samples (use `chunk=` to fix it), a new set of derivative columns (the number of them and whether the epoch is among them), or a new
   `(sample chunk, derivative columns)` combination. A new epoch, layout, step count, number of arcs, number of impulses or number of output epochs does not.
-  The persistent cache (`orbprop.enable_cache()`) keeps the kernels across sessions.
+  The persistent cache (`didi.enable_cache()`) keeps the kernels across sessions.
 
 ## Step size
 

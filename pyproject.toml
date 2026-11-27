@@ -1,5 +1,5 @@
 [project]
-name = "orbprop"
+name = "didi"
 version = "0.0.1"
 description = "Fast, differentiable, batched numerical orbit propagation in JAX: Earth, Moon and interplanetary space"
 requires-python = ">=3.10"
@@ -19,4 +19,4 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["orbprop", "orbprop.ephemeris", "orbprop.gravity", "orbprop.orientation", "orbprop.forces", "orbprop.integrate", "orbprop.ensemble", "orbprop.validate"]
+packages = ["didi", "didi.ephemeris", "didi.gravity", "didi.orientation", "didi.forces", "didi.integrate", "didi.ensemble", "didi.validate"]

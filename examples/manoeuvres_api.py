@@ -1,8 +1,8 @@
 import numpy as np
-from orbprop import DATA_DIR
-from orbprop.ephemeris import Ephemeris, read_oem, with_apophis
-from orbprop.forces import ForceModel
-from orbprop.integrate import Arc, Propagator
+from didi import DATA_DIR
+from didi.ephemeris import Ephemeris, read_oem, with_apophis
+from didi.forces import ForceModel
+from didi.integrate import Arc, Propagator
 
 eph = Ephemeris.load()
 oem = read_oem("examples/data/spacecraft.oem")

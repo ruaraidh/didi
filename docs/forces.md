@@ -3,10 +3,10 @@
 The acceleration of a spacecraft in the frame of the **central body**: origin at the body, ICRF axes (inertial, translating). One `ForceModel` per arc.
 
 ```python
-from orbprop import DATA_DIR
-from orbprop.ephemeris import Ephemeris, build_table
-from orbprop.gravity import load_shadr
-from orbprop.forces import ForceModel
+from didi import DATA_DIR
+from didi.ephemeris import Ephemeris, build_table
+from didi.gravity import load_shadr
+from didi.forces import ForceModel
 
 eph = Ephemeris.load()
 earth8 = load_shadr(DATA_DIR / "gravity" / "earth_n80.tab", degree=8, name="earth")

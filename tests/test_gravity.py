@@ -12,10 +12,10 @@ import numpy as np
 import pytest
 from scipy.special import lpmv
 
-import orbprop
-from orbprop.gravity import GravityField, acceleration, load_shadr, normalisation, potential
+import didi
+from didi.gravity import GravityField, acceleration, load_shadr, normalisation, potential
 
-GRAV = orbprop.DATA_DIR / "gravity"
+GRAV = didi.DATA_DIR / "gravity"
 FILES = {"earth": "earth_n80.tab", "moon": "moon_l100k_n8.tab", "mars": "mars_n8.tab"}
 
 

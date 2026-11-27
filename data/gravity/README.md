@@ -7,4 +7,4 @@
 | `mars_n8.tab` | Mars | Rows cut to n <= 8 (header says 75). |
 
 Header: reference radius [km], GM [km^3/s^2], GM uncertainty, degree, order, normalisation flag (1 = fully normalised),
-reference longitude, reference latitude. Rows: `n, m, C, S, sigma_C, sigma_S`. `orbprop.gravity.load_shadr` copes with all of the above.
+reference longitude, reference latitude. Rows: `n, m, C, S, sigma_C, sigma_S`. `didi.gravity.load_shadr` copes with all of the above.

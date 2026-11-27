@@ -5,7 +5,7 @@ Positions and velocities of the Sun, planets, Earth and Moon from DE440 Chebyshe
 ## Use
 
 ```python
-from orbprop.ephemeris import Ephemeris, build_table, body_gm
+from didi.ephemeris import Ephemeris, build_table, body_gm
 eph = Ephemeris.load()
 eph.position("moon", t)      # km, ICRF axes, w.r.t. the solar-system barycentre; t = TDB s past J2000, any shape
 eph.state("moon", t)         # (..., 6), velocity = exact derivative of the series
@@ -38,7 +38,7 @@ Outside the window a compiled function extends the end records silently; `check_
 
 ## Extra bodies from an OEM file (asteroids, spacecraft)
 
-    from orbprop.ephemeris import Ephemeris, add_oem_body, with_apophis
+    from didi.ephemeris import Ephemeris, add_oem_body, with_apophis
     eph = with_apophis()                                   # DE440 + Apophis from the shipped segment
     eph.state("apophis", t)                                # km, km/s, relative to the barycentre like every other body
     eph, report = add_oem_body(Ephemeris.load(), "target.oem", "target", t_end=...)    # any Sun- (or other body-) centred EME2000/TDB OEM

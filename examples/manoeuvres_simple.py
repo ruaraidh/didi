@@ -1,8 +1,8 @@
-"""Manoeuvres in orbprop: a coast with two impulsive burns, 200 days around the Sun."""
+"""Manoeuvres in didi: a coast with two impulsive burns, 200 days around the Sun."""
 import numpy as np
-from orbprop.ephemeris import Ephemeris
-from orbprop.forces import ForceModel
-from orbprop.integrate import Arc, Propagator
+from didi.ephemeris import Ephemeris
+from didi.forces import ForceModel
+from didi.integrate import Arc, Propagator
 
 DAY = 86400.0
 eph = Ephemeris.load()

@@ -10,13 +10,13 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 import ephemeris_np as ref
 
-from orbprop import DATA_DIR
-from orbprop.ephemeris import BODIES, Ephemeris, body_gm, build_table, stage_times
-from orbprop.orientation import iau_model
+from didi import DATA_DIR
+from didi.ephemeris import BODIES, Ephemeris, body_gm, build_table, stage_times
+from didi.orientation import iau_model
 
 EPH = Ephemeris.load()
 T = np.linspace(1e6, 3.1e9, 41)
-BSP = Path(os.environ.get("ORBPROP_DE440_BSP", "/mnt/user-data/uploads/de440.bsp"))
+BSP = Path(os.environ.get("DIDI_DE440_BSP", "/mnt/user-data/uploads/de440.bsp"))
 
 
 @pytest.mark.parametrize("body", ["sun", "earth", "moon", "mars"])

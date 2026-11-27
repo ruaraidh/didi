@@ -1,8 +1,8 @@
 """Derivatives with respect to the impulse times (`tau`) and the epoch (`epoch`), against finite differences of re-built propagators."""
 import numpy as np
 
-from orbprop.forces import ForceModel
-from orbprop.integrate import Arc, Propagator
+from didi.forces import ForceModel
+from didi.integrate import Arc, Propagator
 
 from test_integrate import EPH, T0, x_ecc
 

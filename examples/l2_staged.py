@@ -1,4 +1,4 @@
-"""Staged optimisation of a transfer to a bounded Sun-Earth L2 orbit (orbprop).
+"""Staged optimisation of a transfer to a bounded Sun-Earth L2 orbit (didi).
 
 Scenarios (one code path):
   B  "gto":    a GTO (perigee 6678 km, apogee 42164 km) is delivered by the launcher; the spacecraft burns shortly after perigee (TAU_B).
@@ -13,14 +13,14 @@ import time, datetime as dt
 import numpy as np
 from scipy.optimize import brentq, minimize
 
-import orbprop
-from orbprop import DATA_DIR
-from orbprop.ephemeris import Ephemeris, body_gm
-from orbprop.forces import ForceModel
-from orbprop.gravity import load_shadr
-from orbprop.integrate import Arc, Propagator
+import didi
+from didi import DATA_DIR
+from didi.ephemeris import Ephemeris, body_gm
+from didi.forces import ForceModel
+from didi.gravity import load_shadr
+from didi.integrate import Arc, Propagator
 
-orbprop.enable_cache()
+didi.enable_cache()
 eph = Ephemeris.load()
 MU = body_gm("earth")
 AU = 149597870.7

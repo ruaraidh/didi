@@ -2,8 +2,8 @@
 import argparse, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from orbprop.ephemeris import Ephemeris, add_oem_body, save_segment
-from orbprop.ephemeris.oem import _seconds
+from didi.ephemeris import Ephemeris, add_oem_body, save_segment
+from didi.ephemeris.oem import _seconds
 
 ap = argparse.ArgumentParser(); ap.add_argument("oem"); ap.add_argument("out"); ap.add_argument("--name", default="body")
 ap.add_argument("--centre", default="sun"); ap.add_argument("--intlen-days", type=float, default=2.0); ap.add_argument("--n-coef", type=int, default=16)

@@ -1,9 +1,9 @@
 """The compile-once engine: agrees with the fully jitted engine, and layout / epoch / step count / output count do not compile again."""
 import numpy as np
 
-from orbprop.forces import ForceModel
-from orbprop.integrate import Arc, JitPropagator, Propagator
-from orbprop.integrate import kernels as K
+from didi.forces import ForceModel
+from didi.integrate import Arc, JitPropagator, Propagator
+from didi.integrate import kernels as K
 
 from test_integrate import EPH, T0, x_ecc
 

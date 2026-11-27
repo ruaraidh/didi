@@ -7,11 +7,11 @@ import numpy as np
 import pytest
 from scipy.integrate import solve_ivp
 
-from orbprop import DATA_DIR
-from orbprop.ephemeris import Ephemeris, body_gm, rows_at
-from orbprop.forces import ForceModel
-from orbprop.gravity import load_shadr
-from orbprop.integrate import Arc, Propagator, nominal_step
+from didi import DATA_DIR
+from didi.ephemeris import Ephemeris, body_gm, rows_at
+from didi.forces import ForceModel
+from didi.gravity import load_shadr
+from didi.integrate import Arc, Propagator, nominal_step
 
 EPH = Ephemeris.load()
 MU = body_gm("earth")
@@ -148,7 +148,7 @@ def test_arcs_must_be_contiguous():
 # ------------------------------------------------------------------------------------------------------------------ against DOP853
 def _scipy_reference(model, x0, srp, t0, t1, tout):
     bodies, oriented = model.needs()
-    from orbprop.ephemeris import build_table
+    from didi.ephemeris import build_table
     acc = model.bind(build_table(EPH, bodies, t0, 600.0, 1, (0.0,), oriented))         # only for the bound function (indices); rows come from the epoch below
 
     @jax.jit
@@ -220,7 +220,7 @@ def test_ensemble_equals_sample_by_sample_and_reuses_the_compiled_function():
 def test_differentiable_in_the_initial_state_and_the_impulse():
     m = ForceModel("earth", ("sun", "moon"))
     tb = T0 + 30000.0
-    from orbprop.integrate import JitPropagator          # the fully jitted engine: composable with jax.jacfwd / jit / vmap of the caller
+    from didi.integrate import JitPropagator          # the fully jitted engine: composable with jax.jacfwd / jit / vmap of the caller
     P = JitPropagator([Arc(m, T0, tb, step=900.0), Arc(m, tb, tb + 30000.0, step=900.0)], EPH)
     x0 = jnp.asarray(x_ecc()); dv = jnp.array([0.0, 0.1, 0.0]); te = [tb + 30000.0]
     f = lambda x, d: P._jit(P.eph, P.tables, x[None], jnp.zeros(1), (d[None],), (jnp.zeros(0), jnp.asarray(te)), jnp.zeros(1, int))[0, 0]

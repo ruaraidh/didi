@@ -3,12 +3,12 @@ import datetime as dt
 import numpy as np
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import orbprop
-from orbprop.ephemeris import Ephemeris, body_gm
-from orbprop.forces import ForceModel
-from orbprop.integrate import Arc, Propagator
+import didi
+from didi.ephemeris import Ephemeris, body_gm
+from didi.forces import ForceModel
+from didi.integrate import Arc, Propagator
 
-orbprop.enable_cache()
+didi.enable_cache()
 eph = Ephemeris.load()
 mu = body_gm("earth")
 AU = 149597870.7

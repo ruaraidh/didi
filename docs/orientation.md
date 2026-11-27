@@ -1,7 +1,7 @@
 # Orientation (phase 2)
 
 ```python
-from orbprop.orientation import iau_model
+from didi.orientation import iau_model
 
 moon = iau_model("moon")               # "earth", "moon", "mars"
 R = moon.rotation(t_tdb_s)             # (..., 3, 3): ICRF axes -> body-fixed axes, t in TDB seconds past J2000

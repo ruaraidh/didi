@@ -4,7 +4,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from orbprop.ephemeris import Ephemeris, fit_segment, read_oem
+from didi.ephemeris import Ephemeris, fit_segment, read_oem
 
 from test_integrate import EPH, T0
 
@@ -64,7 +64,7 @@ def test_errors():
 
 
 def test_shipped_apophis_segment():
-    from orbprop.ephemeris import with_apophis
+    from didi.ephemeris import with_apophis
     e = with_apophis(EPH)
     a, b = e.coverage("apophis")
     t0 = 631108800.0                                           # 2020-01-01 TDB
