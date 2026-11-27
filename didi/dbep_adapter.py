@@ -17,7 +17,8 @@ centres is MIGRATION step 3 (`dbep.Converted` over this adapter).
 
 Controls (profile orbital/1).
   dv   (3,)  km/s     impulse at the start of the step, before propagation; `dv_frame` "ICRF" or "RTN" (radial, transverse, normal of the state
-                      before the impulse, relative to the central body; J["z"] includes the derivative of that frame)
+                      before the impulse, relative to the central body; J["z"] includes the derivative of that frame). The descriptor
+                      declares it (DBE-P 0.7 `Control.frame`): "ICRF" or "RTN:<CENTRAL BODY>"
   acc  (m, 3) km/s^2  known acceleration, ICRF axes, constant on each of `acc_intervals` = m equal sub-intervals of dt (declared only if m > 0); the
                       sub-intervals end on RK8 steps, so no discontinuity falls inside a step
 
@@ -104,9 +105,9 @@ class Adapter:
         self._params = tuple(dbep.Param(q.name, q.shape, q.default, q.unit, q.name in diff) for q in params)
         self._diff = diff
 
-        controls = [dbep.Control("dv", (3,), "delta_v", "km/s")]
+        controls = [dbep.Control("dv", (3,), "delta_v", "km/s", "ICRF" if dv_frame == "ICRF" else f"RTN:{centre}")]
         if self.acc_intervals:
-            controls.append(dbep.Control("acc", (self.acc_intervals, 3), "acceleration", "km/s^2"))
+            controls.append(dbep.Control("acc", (self.acc_intervals, 3), "acceleration", "km/s^2", "ICRF"))
 
         self._d = dbep.Descriptor(
             profile="orbital/1", time=dbep.TimeConvention("TDB", "J2000", "s"),

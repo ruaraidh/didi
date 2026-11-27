@@ -280,3 +280,4 @@ Checks (`tests/test_dbep_conformance.py`, dbep 0.6.2): `check_meta` and `check_s
 shadow, RTN impulse) and a cislunar case, at a 2026 epoch, every block to 1e-6 in dbep's scale-free measure (measured 2e-8 or better); the step equals
 the Propagator's arc to 1e-9 km; RTN impulse, piecewise acceleration, refusals and status bits tested. Cost: about 10 s to compile, 1 ms per step after.
 Found on the way: dbep 0.6.1 checked small Jacobian blocks of large parameters absolutely (fixed in dbep 0.6.2).
+DBE-P 0.7 (2026-11-27): the adapter declares the frame of its controls (`Control.frame`): `dv` is "ICRF" or "RTN:<CENTRAL BODY>", `acc` "ICRF".
