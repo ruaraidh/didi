@@ -48,8 +48,10 @@ class ForceModel:
             bodies += [self.sun, *self.occulters]
         return tuple(dict.fromkeys(bodies)), ((self.central,) if self.harmonics is not None else ())
 
-    def bind(self, table):
-        """The acceleration function `a(r, positions, rotations, srp_coeff)` for tables with the bodies of `table` (checked here, indices static)."""
+    def bind(self, table, gm: dict | None = None):
+        """The acceleration function `a(r, positions, rotations, srp_coeff)` for tables with the bodies of `table` (checked here, indices static).
+        `gm` overrides the point-mass GM [km^3/s^2] of named bodies (central or third), for example with traced values to differentiate the
+        trajectory with respect to them; the harmonics keep the GM of their field. Default: `gm_central` and the ephemeris GMs."""
         need_b, need_o = self.needs()
         for b in need_b:
             if b not in table.bodies:
@@ -58,8 +60,9 @@ class ForceModel:
             if o not in table.oriented:
                 raise ValueError(f"the table has no rotation of {o!r} (it has {table.oriented}); build it with orientation={need_o}")
         ic = table.index(self.central)
-        third = tuple((table.index(b), body_gm(b)) for b in self.third_bodies)
-        gm_c = body_gm(self.central) if self.gm_central is None else self.gm_central
+        gm = gm or {}
+        third = tuple((table.index(b), gm.get(b, body_gm(b))) for b in self.third_bodies)
+        gm_c = gm.get(self.central, body_gm(self.central) if self.gm_central is None else self.gm_central)
         field = self.harmonics
         if field is not None:
             C, S = (jnp.asarray(m) for m in field.unnormalised())

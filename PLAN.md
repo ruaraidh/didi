@@ -266,3 +266,17 @@ Done with `tools/rename_to_didi.py` (39 files). No `orbprop` remains outside git
 Test files run one at a time after the rename: 172 passed, 1 skipped, 1 failed. The failure is
 `test_ensemble.py::test_chunked_ensemble_equals_the_unchunked_one_including_the_padded_last_chunk` and fails the same way before the rename (JAX 0.12.1):
 chunked and unchunked positions differ by 1.8e-12 km at 14 100 km, one float64 spacing, against an absolute tolerance of 1e-12. Fixed: the state comparisons in test_ensemble.py are now relative (1e-15 of the largest value).
+
+## DBE-P adapter (MIGRATION.md step 1, done 2026-11-27)
+
+`didi/dbep_adapter.py`: `Adapter(model, step_s, state=, differentiate=, dv_frame=, acc_intervals=, n_steps=)` makes one `ForceModel` a DBE-P back-end
+(didi has no `Spec` object: the force model is the specification). A step is fixed-step RK8 over [t, t + dt] in `round(dt / step_s)` steps, with the
+ephemeris evaluated at the stage epochs inside the step (not hoisted), so the step is a pure function of `t` and `dt` and every block, including the
+time blocks `J["t"]` and `J["dt"]` that were missing, comes from `jacfwd`. State `r`, `v` relative to the central body, ICRF; other centres are refused
+until step 3. Controls `dv` (ICRF or RTN, at the start) and `acc` (ICRF, piecewise constant on equal sub-intervals ending on RK8 steps). Parameters
+`gm:<BODY>` (central and third bodies; `ForceModel.bind(table, gm=)` now takes GM overrides) and `cr_a_m` [km^2/kg] (didi's `srp_coeff` is in m^2/kg).
+Status bits 3 (outside the ephemeris window) and 5 (non-finite). Capability level 0 until dense output (step 2).
+Checks (`tests/test_dbep_conformance.py`, dbep 0.6.2): `check_meta` and `check_step_jacobians` on an Earth-orbit case (GEO, 8x8, Sun, Moon, SRP with
+shadow, RTN impulse) and a cislunar case, at a 2026 epoch, every block to 1e-6 in dbep's scale-free measure (measured 2e-8 or better); the step equals
+the Propagator's arc to 1e-9 km; RTN impulse, piecewise acceleration, refusals and status bits tested. Cost: about 10 s to compile, 1 ms per step after.
+Found on the way: dbep 0.6.1 checked small Jacobian blocks of large parameters absolutely (fixed in dbep 0.6.2).
