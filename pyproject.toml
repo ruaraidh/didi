@@ -1,0 +1,22 @@
+[project]
+name = "orbprop"
+version = "0.0.1"
+description = "Fast, differentiable, batched numerical orbit propagation in JAX: Earth, Moon and interplanetary space"
+requires-python = ">=3.10"
+dependencies = ["numpy", "jax"]
+
+[project.optional-dependencies]
+test = ["pytest", "jplephem", "scipy"]
+tools = ["jplephem"]
+plots = ["matplotlib"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["orbprop", "orbprop.ephemeris", "orbprop.gravity", "orbprop.orientation", "orbprop.forces", "orbprop.integrate", "orbprop.ensemble", "orbprop.validate"]

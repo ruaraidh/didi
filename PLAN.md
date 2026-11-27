@@ -1,0 +1,260 @@
+# Orbit propagator: project plan
+
+Working name: `orbprop`. A fast, differentiable, batched numerical orbit propagator in JAX, built from parts of gogo.
+Status: plan agreed in discussion on 2026-11-20; nothing beyond data extraction is built yet.
+
+## 1. Goal
+
+Propagate **thousands of initial states together** through Earth, cislunar, lunar and interplanetary space to a
+position accuracy of **hundreds of metres** within a documented validity range, with impulsive manoeuvres,
+solar radiation pressure, and **exact derivatives** (state transition matrix, sensitivities to parameters and manoeuvres).
+
+Out of scope for now: LEO (drag, high-degree Earth field), relativity, attitude-dependent SRP, estimation (that stays in gogo).
+
+## 2. Decisions taken
+
+| Topic | Decision |
+|---|---|
+| Regimes | Earth orbit at high altitude, cislunar, lunar (not low), interplanetary. No LEO. |
+| Accuracy target | Hundreds of metres, inside a validity range that is measured and documented (altitude and duration limits of the 8x8 fields). |
+| Ephemeris | JPL DE440 Chebyshev coefficients, 2000-01-01 to 2100-01-01, extracted to `data/de440_2000_2100.npz`. Sun, Mercury to Pluto barycentres, Earth-Moon barycentre, Earth, Moon, Mercury, Venus. |
+| GM values | `data/gm_de431.json` (from `gm_de431.tpc`). Mismatch with DE440 positions is tiny; replace by `gm_de440.tpc` if available. |
+| Gravity | Point masses for Sun and planets (third-body direct and indirect terms). Normalised spherical harmonics, **8x8**, for Earth (EGM96-class), Moon (LP100K-class) and Mars. Files are PDS SHADR. |
+| Orientation | Simple IAU models (pole and prime meridian as polynomials, plus the IAU periodic terms for the Moon). Hoisted into the rotation table. |
+| SRP | Cannonball, `a = Cr (A/m) P0 (1 AU / d)^2`, with a smooth shadow function for Earth and Moon. |
+| Relativity | None. |
+| Epochs | **Case A**: all samples share one start epoch and one output grid, so one ephemeris and rotation table serves the whole ensemble. |
+| Integrator | Fixed-step RK8 in `lax.scan`, one step per arc chosen from the orbital rate, Hermite dense output. |
+| Manoeuvres | Impulses are arc boundaries; per-sample dv (execution error) is a plain array. Finite burns later. |
+| Frames | Integrate in the frame of the arc's central body; the central body changes only at arc boundaries. Output in ICRF (DE frame) axes. |
+| Units and time | km, s, kg. Time is TDB seconds past J2000. float64 throughout. |
+| Derivatives | AD through the integrator (`jacfwd`) as the default; variational equations kept as an oracle. |
+
+## 3. Inputs received and still missing
+
+| Input | Status |
+|---|---|
+| DE440 SPK (`de440.bsp`) | received, extracted |
+| GM values (`gm_de431.tpc`) | received, parsed |
+| Earth 8x8 field (EGM96-class, file has n<=80, header says 360) | received |
+| Moon 8x8 field (LP100K-class, file cut to n<=8, header says 100) | received; frame (mean Earth or principal axis) to be recorded |
+| Mars 8x8 field (file cut to n<=8, header says 75) | received |
+| `gm_de440.tpc` | optional, for consistency with DE440 |
+| Reference trajectories (GODOT or SPICE) for end-to-end validation | wanted before phase 7 |
+
+## 4. Architecture
+
+```
+orbprop/
+  ephemeris/   Chebyshev loader; JAX evaluation; hoisted table builder (positions, rotations at every stage time)
+  gravity/     SHADR loader; normalised harmonics (Pines/Cunningham recursion); point masses; third-body terms
+  orientation/ simple IAU pole and prime meridian per body
+  forces/      SRP with smooth shadow; thrust (later)
+  integrate/   RK8 scan per arc; dense output; step selection; arcs and impulses
+  ensemble/    vmap over states and parameters; chunking; output sampling
+  validate/    DOP853 oracle; SPICE/GODOT comparison; harmonic truncation study
+  tools/       extract_chebyshev.py, read_gm.py
+  data/        de440_2000_2100.npz, gm_de431.json, gravity fields
+```
+
+The ephemeris and rotations do not depend on the spacecraft state, so they are computed **once**, as arrays of shape
+`(steps, stages, bodies, ...)`, and passed into the scan as constants. Every sample reads the same table.
+
+```mermaid
+flowchart TB
+  subgraph DATA["data/ (inputs, extracted once)"]
+    SPK["de440.bsp"]
+    GMF["gm_de431.tpc"]
+    SH["SHADR fields: Earth, Moon, Mars (8x8)"]
+    NPZ["de440_2000_2100.npz"]
+    GMJ["gm_de431.json"]
+  end
+
+  subgraph TOOLS["tools/"]
+    EX["extract_chebyshev.py"]
+    RG["read_gm.py"]
+  end
+  SPK --> EX --> NPZ
+  GMF --> RG --> GMJ
+
+  subgraph PRE["Built once per scenario (state independent, shared by all samples)"]
+    EPH["ephemeris: Chebyshev evaluation in JAX"]
+    ORI["orientation: simple IAU pole and prime meridian"]
+    TAB["hoisted table: body positions and rotations at every stage time"]
+    GRAV["gravity: SHADR loader, normalised coefficients"]
+  end
+  NPZ --> EPH
+  EPH --> TAB
+  ORI --> TAB
+  SH --> GRAV
+  GMJ --> GRAV
+
+  subgraph CFG["Scenario configuration"]
+    ARCS["arcs: central body, active terms, step"]
+    IMP["impulses: time, dv"]
+    ENS["ensemble: N initial states, parameters Cr, A/m, dv"]
+    GRID["output times, shared start epoch"]
+  end
+
+  subgraph FORCE["forces (one acceleration function per arc)"]
+    PM["central point mass"]
+    TB["third bodies: direct + indirect"]
+    HARM["harmonics: central body, Moon near it"]
+    SRP["cannonball SRP + smooth shadow"]
+  end
+  TAB --> TB
+  TAB --> HARM
+  TAB --> SRP
+  GRAV --> HARM
+  ARCS --> FORCE
+  PM --> ACC["acceleration a(t, x, theta)"]
+  TB --> ACC
+  HARM --> ACC
+  SRP --> ACC
+
+  subgraph INT["integrate (JAX, jit)"]
+    SCAN["RK8 in lax.scan, one scan per arc, padded to longest arc"]
+    ABND["arc boundaries: apply dv, switch central body"]
+    DENSE["Hermite dense output at requested times"]
+  end
+  ACC --> SCAN
+  IMP --> ABND
+  SCAN --> ABND --> SCAN
+  SCAN --> DENSE
+  GRID --> DENSE
+
+  subgraph ENSEMBLE["ensemble (vmap, chunked)"]
+    VM["vmap over initial states and parameters"]
+    AD["jacfwd: STM and sensitivities"]
+  end
+  ENS --> VM
+  VM --> INT
+  DENSE --> OUT["states at output times, shape (N, T, 6)"]
+  INT -.-> AD
+  AD -.-> OUT2["STM and sensitivities"]
+
+  subgraph VAL["validate/"]
+    DOP["DOP853 oracle"]
+    REF["SPICE / GODOT reference trajectories"]
+    TRU["harmonic truncation study"]
+  end
+  OUT --> DOP
+  OUT --> REF
+  GRAV --> TRU
+```
+
+Solid arrows: data flow. Dotted arrows: the optional derivative mode. The "built once" block is computed once per scenario and shared by all samples (Case A, one shared start epoch).
+
+Reuse from gogo: `Force` and the RK8 scan (`core/numeric.py`), arc-wise propagation with impulses (`propagate_arcs`),
+Hermite interpolation, `grid_step` and `nominal_step`, `kepler_propagate`, `monte_carlo_states`, the DOP853 oracle,
+the persistent compile cache (`gogo.enable_cache`).
+
+API style: names only, explicit configuration in every example, no positional magic.
+
+## 5. Phases
+
+Each phase ends with passing tests, a short doc page, and a zip.
+
+**Phase 0: skeleton (done).** Package, `pyproject`, JAX x64 switch, compile cache on in the test conftest, `tools/` and `data/` in place,
+CI-style test command. *Done when:* an empty test suite runs and the cache directory is used.
+
+**Phase 1: gravity (done, `docs/gravity.md`).** SHADR loader keyed by (n, m), tolerant of junk header lines, wrong header degree and either row order;
+truncation to a requested degree; normalised acceleration from the Cartesian recursion.
+*Tests:* C20 gives the right J2 per body; degree 0 equals point mass; analytic J2 acceleration; acceleration equals the finite-difference
+gradient of the potential; invariance under a rotation about the pole for zonal-only fields; no singularity at the poles.
+
+**Phase 2: orientation (done, `docs/orientation.md`).** Pole right ascension and declination, prime meridian, rotation matrix, for Earth, Moon, Mars.
+*Tests:* published values at J2000; sidereal rate; orthogonality; derivative consistency. Constants checked against a SPICE PCK
+if one is supplied.
+
+**Phase 3: ephemeris (done, `docs/ephemeris.md`).** Load the `.npz`, evaluate Chebyshev series in JAX (position, and velocity from the derivative series), build the
+hoisted table on a step grid, add Earth and Moon from the barycentre.
+*Tests:* against `jplephem` at random epochs (target: sub-metre for planets, below 1 cm for the Moon and Earth); table lookup equals direct
+evaluation; record boundaries and window ends.
+
+**Phase 4: dynamics (done, `docs/forces.md`).** Acceleration in the central-body frame: central point mass, third bodies (direct plus indirect), harmonics of the
+central body and, near it, of the Moon; cannonball SRP with the smooth shadow. Arc configuration lists which terms are active.
+*Tests:* two-body energy and angular momentum; third-body acceleration against an independent NumPy implementation; SRP magnitude at 1 AU;
+shadow function limits (full light, full shadow, penumbra continuity).
+
+**Phase 5: integrator (done, `docs/integrate.md`; dense output is a partial RK8 step from the node, not Hermite).** RK8 `lax.scan` per arc, padded to the longest arc; arcs split at impulses; per-sample dv; dense output at requested
+times; step choice from the orbital rate.
+*Tests:* Kepler orbit against the analytic solution; order of convergence under step halving; impulses against a split integration;
+agreement with DOP853 on a cislunar trajectory using the same force model.
+
+**Phase 6: ensemble, derivatives, speed (done, `docs/ensemble.md`, `tools/benchmark.py`).** `vmap` over initial states and parameters (Cr, A/m, dv); output only at requested times;
+chunking for memory; STM and parameter sensitivities with `jacfwd`; shared-table benchmark.
+*Tests:* STM against finite differences and against the variational equations; ensemble result equals the sample-by-sample result.
+*Benchmark:* samples per second for forward-only and with derivatives, on this 2-core machine; the same on a GPU if available. Targets are set
+after the first measurement.
+
+**Phase 7: validation and limits.** Compare against SPICE or GODOT reference trajectories (cislunar, lunar flyby, interplanetary cruise).
+Study the harmonic truncation: error against altitude and duration for Earth and Moon, giving the documented validity table.
+*Done when:* the hundreds-of-metres claim is demonstrated, with its limits, on real cases.
+
+**Later (not scheduled):** per-sample epochs through an aligned first step on a global grid; finite burns; drag and a higher-degree
+Earth field (LEO); relativity; attitude-dependent SRP.
+
+## 6. Risks and how they are handled
+
+| Risk | Handling |
+|---|---|
+| Lunar orientation from the simple IAU model is less accurate than DE libration | Measure its effect in phase 7; use ephemeris libration angles later if needed. |
+| Moon field frame (mean Earth or principal axis) unknown | Record it; the difference is about a minute of arc, comparable to the IAU model error. |
+| 8x8 fields limit low-altitude and long-dwell accuracy | The validity table of phase 7 is a deliverable, not an afterthought. |
+| SRP shadow discontinuity hurts RK8 order and derivatives | Smooth shadow function by default; step splitting as an option. |
+| Close planetary or lunar encounters inside a fixed-step arc | Step chosen per arc from the nearest approach; allow shorter steps, or split the arc. |
+| Table memory for long arcs and many bodies | Table depends on the step grid, not on N; chunk the time axis if needed. |
+| JAX compile time per array shape | Pad arcs, fix ensemble sizes, keep the persistent cache on. |
+| GM from DE431 with DE440 positions | Negligible at the target; swap in `gm_de440.tpc` when available. |
+| Memory of reverse-mode AD through `scan` | Default to forward mode; add checkpointing before using reverse mode. |
+| Only 2 CPU cores here | Benchmark early; do not extrapolate GPU performance from CPU numbers. |
+
+## 7. Open questions
+
+1. Reference trajectories (GODOT or SPICE) for phase 7: which cases and in what format?
+2. Replace the DE431 GM values by `gm_de440.tpc`?
+3. Epoch spread across an ensemble, for the later per-sample-epoch step (a few days, or years)?
+4. Project name and home: a separate repository, or a package inside the gogo tree?
+
+## Step-size control (added after phase 6)
+- [x] Embedded DOP853 error estimate per step, `Propagator.check` (local estimate + half-step comparison), `Propagator.tune` (steps per arc to a tolerance); see docs/integrate.md. 129 tests.
+
+## Mission-design features (added after phase 6)
+- [x] Derivatives with respect to the impulse times (tau) and the epoch; differentiable events (distance, closest approach, plane, any g(y, t)); auto_propagator (change of central body from the trajectory, tuned steps). 142 tests; see docs/integrate.md.
+
+## Compile-once engine (done)
+
+`integrate/kernels.py` + `integrate/kprop.py`: the universe (ephemeris, gravity, constants, force-model structure) lives in a few shared compiled kernels
+(ephemeris rows of 32 steps; 32 masked RK8 steps with a real conditional; partial output step of fixed width 16; frame shift + impulse; tangent
+versions by `jvp` over the derivative columns); the mission is runtime data driven by a host loop. `Propagator` is this engine, `JitPropagator` the earlier
+fully jitted one (needed when a caller traces through the propagation). Same API, including `sensitivities` (epoch and tau columns), `step_errors`,
+`check`, `tune`, `events` (values and derivatives) and `auto_propagator`. `tests/test_kernels.py` checks agreement and that nothing recompiles.
+Trade-off measured in docs/integrate.md: first calls 3-8x cheaper, repeated calls 1.1-3x slower.
+
+## OEM validation and Apophis (done)
+
+`examples/spacecraft_oem_validation.ipynb` validates the propagator against a spacecraft OEM (manoeuvres from state jumps, SRP calibration with mass depletion via
+`Arc.srp_scale`, chains through the burns, harmonic degree, arrival at Apophis). `orbprop.ephemeris.oem` reads OEM files and fits them to Chebyshev segments;
+`Ephemeris.with_segment` adds them as bodies; `with_apophis()` ships the Apophis segment (ends 2029-04-11, before the unresolved encounter). Still open: the unexplained 4 % SRP
+factor, the 3 km / 2 mm/s state error at the Earth exit, and a piecewise segment for the 2029 encounter.
+
+## Guidance analysis (planned, not started)
+
+Goal: use J (with gogo knowledge covariances) to build guidance matrices to targets and to assess delivery and delta-v statistics.
+
+Already there: J w.r.t. x0, srp, dvN, taus (forward-mode AD); batched states and impulses (so closed-loop MC is cheap); `examples/manoeuvres_simple.py` / `manoeuvres_sens.py`
+show the API. Measured: over 1 cm/s execution errors the per-sample J differs from the nominal by about 1e-6, so linear covariance analysis is sound in cruise (not
+near close approaches). Per-sample J by batching `sensitivities` costs 2 s for N=100; a first-order model of J in the dv deviations (6 central differences) reproduces it.
+
+To do, in order:
+1. State sensitivities at the burn epoch (position part too): column group `stateN` (state at the start of arc N) or chaining Phi between nodes. Needed first.
+2. Target layer: differentiable g(x(t_target), eph) with Jacobian (frame position/velocity, relative state to an ephemeris body such as Apophis, B-plane).
+3. Guidance matrix G = -(dT/ddv)^+ dT/dx; delivery covariance Phi P Phi^T + execution error; dv statistics (dv99) with an MC cross-check.
+4. Execution-error model (magnitude, pointing, fixed) in burn-aligned frames; fold in the `Manoeuvre(epoch, dv, frame, isp)` object (arcs, impulses, mass via srp_scale).
+5. gogo interface: agree state/parameter ordering, units (km, km/s, ICRF), epochs (TDB s), estimated vs consider parameters (SRP); P_k(t) at each burn from gogo.
+6. Closed-loop validation: draw knowledge errors from P_k, apply the linear guidance, propagate the full dynamics in a batch, compare with the linear prediction (the check that matters near the Apophis encounter).
+7. Later: several targets and sequential TCMs together, burn timing via taus, second-order or iterated corrections.
+
+Risk: the Apophis ephemeris segment ends 2 days before the 2029 encounter; targets at or after the Earth encounter need the piecewise segment. Rendezvous targets are fine.
+Effort guess: 1-3 about 1-2 days, 4 about 1 day, 5 a design decision, 6 1-2 days.
