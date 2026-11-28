@@ -292,3 +292,18 @@ differentiated columns with partials. Checks (`tests/test_dbep_conformance.py`, 
 with the tolerance taken from the step's measured accuracy (1000 times the step-halving change, at least 1e-12; measured differences 4e-16
 relative per block); dense states equal separate steps on node epochs; J["dt"] of dense output against finite differences.
 Found on the way: dbep's `check_dense` used one absolute tolerance and compared piecewise controls at the half step (fixed in dbep 0.7.2).
+
+## Requested coordinates and the ephemeris provider (MIGRATION.md step 3, done 2026-11-28)
+
+`didi/dbep_ephemeris.py`: `DidiEphemeris`, DE440 as a `dbep.EphemerisProvider` (id "de440"; DBE-P open question 8: didi provides it). Bodies
+under DBE-P's upper-case names, plus those added with `Ephemeris.with_segment`; SSB is the origin; `coverage(body)` gives the extracted window (DBE-P 0.8).
+`make_backend(model, step_s, state=)` returns the `Adapter` for a request in the model's own centre, else `dbep.Converted` over it with `DidiEphemeris`
+(no second conversion in didi); a centre the ephemeris does not have, or other axes, is refused at construction. `Converted` sets status bit 3 when a
+step leaves the ephemeris window. Central-body change (DBE-P 0.8, section 8.2 rule 10, option A): a switch is a step boundary, one back-end per arc;
+`arc_backends(arcs, state)` builds them from didi `Arc`s with one common request, for the consumer to chain.
+Checks (`tests/test_dbep_conversion.py`, dbep 0.8.0): a Moon-centred cislunar model requested relative to EARTH, SUN and SSB (and GEO about the
+Earth relative to the MOON, to 1e-6) passes `check_meta`,
+`check_step_jacobians` (EARTH to 1e-6; SUN and SSB to 1e-5, the floor of finite differences on an 8000 km orbit carried in a 1.5e8 km state, about
+1e-6 whatever the step; the Jacobians are exact), `check_dense` and `check_chaining` to 1e-9; the converted state is the native one moved by DE440 to
+1e-6 km; the coverage bit is set past 2100; an Earth arc then a Moon arc chained through `arc_backends` equals the two-arc `Propagator` to 1e-6 km,
+and the chained transition matrix agrees with finite differences to 1e-7.
