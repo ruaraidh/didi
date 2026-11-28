@@ -307,3 +307,26 @@ Earth relative to the MOON, to 1e-6) passes `check_meta`,
 1e-6 whatever the step; the Jacobians are exact), `check_dense` and `check_chaining` to 1e-9; the converted state is the native one moved by DE440 to
 1e-6 km; the coverage bit is set past 2100; an Earth arc then a Moon arc chained through `arc_backends` equals the two-arc `Propagator` to 1e-6 km,
 and the chained transition matrix agrees with finite differences to 1e-7.
+
+## DBE-P 0.9: the environment, any frame, the hidden switch (MIGRATION.md step 3b, done 2026-11-28)
+
+`didi/dbep_environment.py`: `DidiEnvironment`, a `dbep.TreeEnvironment` over the DE440 segments (id "de440+pck00011"). The tree follows the kernel
+(EARTH and MOON hang from BARY:EARTH), so the Moon relative to the Earth is summed below the Earth-Moon barycentre (equal to the two segments to
+1e-12 km), never from SSB states. Planets and barycentres are named apart: the shipped kernel has the Mars and outer-planet system barycentres only,
+so they are BARY:MARS ... BARY:PLUTO, `MARS` is refused, and the adapter's third-body GMs are gm:BARY:MARS etc. (before, `MARS` silently meant the
+barycentre). Axes BODY:EARTH, BODY:MOON, BODY:MARS from `didi.orientation.iau` (pck00011, the Moon's 13 libration terms; not the DE440 lunar
+principal axes, which the shipped kernel does not carry), with parameters orient:<B>:ra0, dec0, W0 [rad], rate [rad/s] whose defaults are the IAU
+values; the quaternions equal the transposed IAU rotation matrices to 1e-10 at angles of 1e4 rad. `didi/dbep_ephemeris.py` is removed.
+`Adapter.environment()`; `make_backend` honours any frame the environment knows through `dbep.Converted` (body-fixed included).
+`didi/dbep_switching.py`: `SwitchingBackend` and `layout_backend(arcs, state)`: one back-end whose centre of integration changes at fixed epochs,
+inside a step if need be (DBE-P 0.9 section 8.2 rule 10); replaces `arc_backends`. Limits: concrete t and dt (jit=False), forward steps across a
+switch, impulses only.
+Checks (dbep 0.9.0):
+  * `tests/test_dbep_environment.py`: `check_environment` and `check_transform` (EARTH, MOON, MARS axes, barycentres, ECLIPJ2000); MARS refused;
+    a low lunar orbiter requested in BODY:MOON equals the native state transformed (1e-8 km) and passes the finite-difference check of every block,
+    orientation parameters included (rate to 1e-5: two rotations of 8.5e8 s x h nearly cancel; measured floor 4e-6), dense and chaining.
+  * `tests/test_dbep_switching.py`: Earth arc then Moon arc requested relative to the Earth, one step across the switch: equals the two-arc
+    `Propagator` to 1e-6 km; `check_step_jacobians` (h_time 1 s), `check_dense` (1e-8, the switch at the half step) and `check_chaining` (the switch
+    inside the second step) pass; a dense epoch after the switch against finite differences; a step that does not cross a switch is its arc's
+    back-end exactly. A composition without the shortening of the first piece in J["t"] fails the check (78 % error).
+  * `tests/test_dbep_conversion.py` (EARTH, SUN, SSB requests) and `tests/test_dbep_conformance.py` pass with the environment.

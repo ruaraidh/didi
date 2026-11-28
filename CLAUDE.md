@@ -16,8 +16,10 @@ Read first: `PLAN.md` (propagator plan and decisions), `MIGRATION.md` (rename an
 * **Pure and jittable.** `step` and `dense` are pure functions of their inputs. No exceptions inside jit: set `status` bits (max steps, underflow, outside ephemeris coverage, impact, non-finite).
 * **Units and time:** km, s, kg (and derived units; no metres, no Newtons). TDB seconds past J2000. float64.
 * **Names:** no `.` or `,`; `:` separates qualifiers (`gm:EROS`, `orient:MOON:ra0`).
-* **Ephemeris:** didi provides the production `dbep.EphemerisProvider` (Chebyshev DE440, differentiable in `t`) and names it in `meta.ephemeris`.
-* **Orientation:** declare `capabilities.orientation` and implement `orientation(body, t, p)` with `dbep.IAUOrientation` (add the periodic terms of the Moon there, once, so every user agrees).
+* **Environment (DBE-P 0.9, section 8.7):** didi's models are one `DidiEnvironment` (`didi/dbep_environment.py`): DE440 as a tree, with planets and barycentres named apart
+  (`MARS` is refused: the shipped kernel has `BARY:MARS`), and the IAU orientation of Earth, Moon (with its periodic terms) and Mars as `BODY:<B>` axes with `orient:<B>:<sub>`
+  parameters. Every adapter's `environment()` returns it and its id is `meta.ephemeris`. Never add a second ephemeris or orientation model elsewhere.
+* **Centre of integration:** invisible to the consumer (DBE-P section 8.2, rule 10). A change of central body inside a step is `SwitchingBackend` (`didi/dbep_switching.py`).
 * A change that affects the protocol (a Jacobian definition, a shape, a unit) is not made here: it goes through the `dbep` spec.
 * Accuracy claims need their measured validity range (altitude, duration), as in `PLAN.md`. Do not state an accuracy without the test that shows it.
 

@@ -12,8 +12,12 @@ when the step is traced: from a concrete `dt`, or fixed with `n_steps=` (needed 
 change of `dt` does not change it, which keeps the step differentiable in `dt`.
 
 Coordinates (DBE-P section 8). The state is z = (r [km], v [km/s]) of the spacecraft relative to the force model's central body, ICRF axes. A
-`StateRequest` for those coordinates is accepted; any other centre, axes or unit is refused at construction (`DBEPUnsupported`): conversion to other
-centres is MIGRATION step 3 (`dbep.Converted` over this adapter).
+`StateRequest` for those coordinates is accepted; any other centre, axes or unit is refused at construction (`DBEPUnsupported`). Other frames
+come from `make_backend` (`dbep.Converted` over this adapter, with its environment). Names are DBE-P's (`dbep_environment.dbep_name`): the
+Mars system and the outer planets are the barycentres didi's ephemeris has, BARY:MARS, BARY:JUPITER, ...
+
+Environment (DBE-P 0.9, section 8.7). `environment()` is the `DidiEnvironment` of the adapter's ephemeris (DE440 and the IAU orientation of
+EARTH, MOON, MARS); its id is the descriptor's `ephemeris`.
 
 Controls (profile orbital/1).
   dv   (3,)  km/s     impulse at the start of the step, before propagation; `dv_frame` "ICRF" or "RTN" (radial, transverse, normal of the state
@@ -23,7 +27,8 @@ Controls (profile orbital/1).
                       sub-intervals end on RK8 steps, so no discontinuity falls inside a step
 
 Parameters.
-  gm:<BODY>  km^3/s^2  point-mass GM of the central body and of each third body (the harmonics keep the GM of their field)
+  gm:<BODY>  km^3/s^2  point-mass GM of the central body and of each third body (the harmonics keep the GM of their field); gm:BARY:MARS etc.
+                       for the system barycentres
   cr_a_m     km^2/kg   Cr A/m of the cannonball SRP (if the model has SRP); didi's `srp_coeff` is the same quantity in m^2/kg
 Which parameters are differentiated is fixed at construction (`differentiate=`; default all), as DBE-P section 6 asks.
 
@@ -50,6 +55,7 @@ import jax.numpy as jnp
 import numpy as np
 
 import dbep
+from .dbep_environment import ENVIRONMENT_ID, DidiEnvironment, dbep_name
 from .ephemeris import Ephemeris, body_gm, rows_at
 from .ephemeris.table import EphemerisTable
 from .forces import ForceModel
@@ -57,14 +63,9 @@ from .integrate.rk8 import STAGE_FRACTIONS, rk8_step
 
 jax.config.update("jax_enable_x64", True)
 
-EPHEMERIS_ID = "de440"
+EPHEMERIS_ID = ENVIRONMENT_ID
 _C = jnp.asarray(STAGE_FRACTIONS)
 _UNITS = {"r": "km", "v": "km/s"}
-
-
-def dbep_name(body: str) -> str:
-    """didi body names are lower case ("earth"); DBE-P centres and qualifiers are SPICE-style upper case ("EARTH")."""
-    return body.upper()
 
 
 def rtn_matrix(r, v):
@@ -94,9 +95,9 @@ class Adapter:
                 raise dbep.DBEPUnsupported(f"no state slice {sr.name!r} (the state is 'r', 'v')")
             if sr.centre and sr.centre != centre:
                 raise dbep.DBEPUnsupported(f"slice {sr.name!r}: centre {sr.centre!r} requested, the native centre is {centre!r} "
-                                           "(other centres: MIGRATION step 3, dbep.Converted)")
+                                           "(other frames: make_backend, dbep.Converted)")
             if sr.axes and sr.axes != "ICRF":
-                raise dbep.DBEPUnsupported(f"slice {sr.name!r}: axes {sr.axes!r} not supported (only ICRF)")
+                raise dbep.DBEPUnsupported(f"slice {sr.name!r}: axes {sr.axes!r} requested, native are 'ICRF' (other frames: make_backend)")
             if sr.unit and sr.unit != _UNITS[sr.name]:
                 raise dbep.DBEPUnsupported(f"slice {sr.name!r}: unit {sr.unit!r} requested, native is {_UNITS[sr.name]!r}")
 
@@ -132,6 +133,12 @@ class Adapter:
         self._window = (max(c[0] for c in cov), min(c[1] for c in cov))
         self._run = jax.jit(self._flow_and_jac, static_argnums=(2,))
         self._run_dense = jax.jit(self._dense_run, static_argnums=(2, 4))
+
+    def environment(self) -> DidiEnvironment:
+        """The models of this adapter's dynamics (DBE-P section 8.7)."""
+        if getattr(self, "_env", None) is None:
+            self._env = DidiEnvironment(self.eph)
+        return self._env
 
     def _gm_default(self, body):
         if body == self.model.central and self.model.gm_central is not None:
@@ -261,30 +268,27 @@ class Adapter:
         return (out | jnp.where(jnp.all(jnp.isfinite(z1)), 0, 1 << 5)).astype(jnp.int32)
 
 
-# ------------------------------------------------------------------------------------------------------------ requested coordinates (step 3)
-def make_backend(model: ForceModel, step_s: float, *, state: dbep.StateRequest | None = None, eph: Ephemeris | None = None, **kw):
-    """A DBE-P back-end of one force model that honours `state` (MIGRATION.md step 3). A request for the native coordinates (the model's
-    central body) gives the `Adapter` itself; a request for another centre (EARTH, MOON, SUN, SSB, any body of the ephemeris) wraps it in
-    `dbep.Converted` with didi's DE440 provider, so the state, every Jacobian block (with the time terms of the moving centre) and the dense
-    output are those of the requested coordinates. A centre DE440 does not have is refused here (`DBEPUnsupported`). `kw` goes to `Adapter`."""
-    from .dbep_ephemeris import DidiEphemeris
-    eph = eph if eph is not None else Ephemeris.load()
+# ------------------------------------------------------------------------------------------------------------ requested frames
+def _needs_conversion(model, state):
     centre = dbep_name(model.central)
-    other = state is not None and any(s.centre and s.centre != centre for s in state.slices)
-    if not other:
-        return Adapter(model, step_s, eph=eph, state=state, **kw)
-    native_req = dbep.StateRequest(tuple(dbep.SliceRequest(s.name, "", s.axes, s.unit) for s in state.slices))
-    return dbep.Converted(Adapter(model, step_s, eph=eph, state=native_req, **kw), state, DidiEphemeris(eph))
+    return state is not None and any((s.centre and s.centre != centre) or (s.axes and s.axes != "ICRF") for s in state.slices)
 
 
-def arc_backends(arcs, state: dbep.StateRequest, *, eph: Ephemeris | None = None, **kw):
-    """One back-end per arc of a didi layout (`integrate.Arc`), all in the coordinates of `state`: [(t_start, t_end, backend)]. A change of
-    central body is a step boundary (DBE-P section 8.2, rule 10): step each arc from its start to its end and chain the steps. The step size is
-    the arc's `step`, or the one from its `nominal_radius_km` (as `Propagator` chooses it)."""
-    from .integrate.propagator import nominal_step
-    eph = eph if eph is not None else Ephemeris.load()
-    out = []
-    for a in arcs:
-        step = a.step if a.step is not None else nominal_step(a.model.central, a.nominal_radius_km, a.step_factor)
-        out.append((float(a.t_start), float(a.t_end), make_backend(a.model, step, state=state, eph=eph, **kw)))
-    return out
+def make_backend(model: ForceModel, step_s: float, *, state: dbep.StateRequest | None = None, eph: Ephemeris | None = None,
+                 env: DidiEnvironment | None = None, **kw):
+    """A DBE-P back-end of one force model that honours `state`. A request for the native frame (the model's central body, ICRF) gives the
+    `Adapter` itself; any other frame the environment knows (another centre, ECLIPJ2000, BODY:EARTH/MOON/MARS) wraps it in `dbep.Converted` with
+    the adapter's `DidiEnvironment`, so the state, every Jacobian block (with the time terms of moving centres and rotating axes, and the blocks
+    of the orientation parameters) and the dense output are those of the requested frame. A frame the environment does not know is refused here
+    (`DBEPUnsupported`). `kw` goes to `Adapter`."""
+    eph = eph if eph is not None else (env.eph if env is not None else Ephemeris.load())
+    if not _needs_conversion(model, state):
+        native = Adapter(model, step_s, eph=eph, state=state, **kw)
+        if env is not None:
+            native._env = env
+        return native
+    native_req = dbep.StateRequest(tuple(dbep.SliceRequest(s.name, "", "", s.unit) for s in state.slices))
+    native = Adapter(model, step_s, eph=eph, state=native_req, **kw)
+    if env is not None:
+        native._env = env
+    return dbep.Converted(native, state, native.environment())
