@@ -32,16 +32,23 @@ Implement `dbep.EphemerisProvider` on the Chebyshev ephemeris (state of a body r
 *Done when:* a request for the spacecraft relative to Earth, the Moon, the Sun and the SSB works while integrating relative to another centre, the finite-difference check passes **on the converted model**
 (this exercises the time terms), and an unsupported centre is refused at construction.
 
+## 3b. DBE-P 0.9: the environment, any frame, the hidden switch (done 2026-11-28)
+
+`DidiEnvironment` (DE440 tree, barycentres named apart, IAU orientation as `BODY:` axes) replaces `DidiEphemeris`; `make_backend` honours any frame the environment knows;
+`SwitchingBackend` / `layout_backend` change the centre of integration inside a step and replace `arc_backends` (DBE-P 0.9 replaced the rule "a central-body change is a step boundary").
+This also does step 5 below: orientation is the environment's `BODY:<B>` axes, not a separate capability.
+
 ## 4. Integrated asteroid and statics in the state
 
 `bodies={"EROS": IntegratedBody(central="SUN", perturbers=..., gm="state"|"param")}` adds `r:EROS`, `v:EROS` and optionally `gm:EROS`. No back-reaction in v1, so the native `J["z"]` is block lower triangular.
 *Done when:* a request for the spacecraft relative to the integrated body passes the conversion and finite-difference checks (the centre is an entity in `z`; `J["z"]` is not the native one).
 State/parameter equivalence (DBE-P section 12, rule 5) is tested.
 
-## 5. Orientation capability
+## 5. Orientation (done in step 3b)
 
-`orientation(body, t, p)` through `dbep.IAUOrientation` for Earth, Moon, Mars; the IAU periodic terms of the Moon in the shared class. *Done when:* `dbep.check_orientation` passes for each body,
-and the dynamics read the same `orient:` parameters as the service.
+DBE-P 0.9 made orientation part of the environment: `BODY:EARTH`, `BODY:MOON`, `BODY:MARS` axes of `DidiEnvironment`, from `didi.orientation.iau` (the Moon with its periodic terms),
+with `orient:<B>:ra0, dec0, W0, rate`. `dbep.check_environment` passes for each. Still to do: forces that use the orientation (a gravity field in body-fixed axes) read the same
+`orient:` parameters, when such a force is differentiated with respect to them.
 
 ## 6. Mass, finite burns
 
