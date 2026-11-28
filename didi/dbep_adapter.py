@@ -259,3 +259,32 @@ class Adapter:
         t_a, t_b = jnp.minimum(t, t + dt), jnp.maximum(t, t + dt)
         out = jnp.where((t_a < lo) | (t_b > hi), 1 << 3, 0)
         return (out | jnp.where(jnp.all(jnp.isfinite(z1)), 0, 1 << 5)).astype(jnp.int32)
+
+
+# ------------------------------------------------------------------------------------------------------------ requested coordinates (step 3)
+def make_backend(model: ForceModel, step_s: float, *, state: dbep.StateRequest | None = None, eph: Ephemeris | None = None, **kw):
+    """A DBE-P back-end of one force model that honours `state` (MIGRATION.md step 3). A request for the native coordinates (the model's
+    central body) gives the `Adapter` itself; a request for another centre (EARTH, MOON, SUN, SSB, any body of the ephemeris) wraps it in
+    `dbep.Converted` with didi's DE440 provider, so the state, every Jacobian block (with the time terms of the moving centre) and the dense
+    output are those of the requested coordinates. A centre DE440 does not have is refused here (`DBEPUnsupported`). `kw` goes to `Adapter`."""
+    from .dbep_ephemeris import DidiEphemeris
+    eph = eph if eph is not None else Ephemeris.load()
+    centre = dbep_name(model.central)
+    other = state is not None and any(s.centre and s.centre != centre for s in state.slices)
+    if not other:
+        return Adapter(model, step_s, eph=eph, state=state, **kw)
+    native_req = dbep.StateRequest(tuple(dbep.SliceRequest(s.name, "", s.axes, s.unit) for s in state.slices))
+    return dbep.Converted(Adapter(model, step_s, eph=eph, state=native_req, **kw), state, DidiEphemeris(eph))
+
+
+def arc_backends(arcs, state: dbep.StateRequest, *, eph: Ephemeris | None = None, **kw):
+    """One back-end per arc of a didi layout (`integrate.Arc`), all in the coordinates of `state`: [(t_start, t_end, backend)]. A change of
+    central body is a step boundary (DBE-P section 8.2, rule 10): step each arc from its start to its end and chain the steps. The step size is
+    the arc's `step`, or the one from its `nominal_radius_km` (as `Propagator` chooses it)."""
+    from .integrate.propagator import nominal_step
+    eph = eph if eph is not None else Ephemeris.load()
+    out = []
+    for a in arcs:
+        step = a.step if a.step is not None else nominal_step(a.model.central, a.nominal_radius_km, a.step_factor)
+        out.append((float(a.t_start), float(a.t_end), make_backend(a.model, step, state=state, eph=eph, **kw)))
+    return out
