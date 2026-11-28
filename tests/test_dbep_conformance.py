@@ -50,9 +50,9 @@ def test_descriptor_and_requirement_check(case):
     d = a.describe()
     native = dbep.StateRequest((dbep.SliceRequest("r", centre="EARTH", axes="ICRF", unit="km"),
                                 dbep.SliceRequest("v", centre="EARTH", axes="ICRF", unit="km/s")))
-    dbep.check(dbep.Requires("orbital/1", level=0, roles=("position", "velocity"), state=native, controls=("dv", "acc"),
+    dbep.check(dbep.Requires("orbital/1", level=2, dense=True, roles=("position", "velocity"), state=native, controls=("dv", "acc"),
                              params=("cr_a_m", "gm:EARTH"), estimated=("cr_a_m", "gm:EARTH", "gm:SUN", "gm:MOON")), d)
-    assert d.ephemeris == "de440" and d.capabilities.level == 0 and not d.capabilities.dense
+    assert d.ephemeris == "de440" and d.capabilities.level == 2 and d.capabilities.dense
     frame = "RTN:EARTH" if a.dv_frame == "RTN" else "ICRF"
     assert {c.name: c.frame for c in d.controls} == {"dv": frame, "acc": "ICRF"}
     dbep.check(dbep.Requires("orbital/1", control_frames=(("dv", frame),)), d)
@@ -153,3 +153,39 @@ def test_bind_gm_override():
     base = m.bind(stub)(r, pos)
     assert np.allclose(m.bind(stub, gm={"earth": body_gm("earth"), "sun": body_gm("sun")})(r, pos), base, rtol=1e-15, atol=0)
     assert not np.allclose(m.bind(stub, gm={"sun": 2 * body_gm("sun")})(r, pos), base, rtol=1e-12, atol=0)
+
+
+def _accuracy(a, z, u, dt):
+    """The step's accuracy, measured: relative change of the end state when the step size is halved."""
+    half = Adapter(a.model, step_s=a.step_s / 2, dv_frame=a.dv_frame, acc_intervals=a.acc_intervals)
+    return float(np.max(np.abs(np.asarray(a.step(z, u, T0, dt, P).z) - np.asarray(half.step(z, u, T0, dt, P).z))) / np.max(np.abs(z)))
+
+
+def test_dense_output(case):
+    """MIGRATION step 2: dense output equals the step at t + dt and a half-length step at t + dt/2, every block, with the tolerance taken from the
+    step's measured accuracy (1000 times its step-halving change, at least 1e-12), not a fixed number. Impulses only: a piecewise acceleration
+    is defined relative to the step (dbep's check_dense refuses it at the half step)."""
+    a, z, u, dt = case
+    u = {"dv": u["dv"]}
+    tol = max(1e-12, 1e3 * _accuracy(a, z, u, dt))
+    errs = dbep.check_dense(a, z, u, T0, dt, P, tol=tol)
+    assert max(errs.values()) < tol
+    dbep.check_chaining(a, z, u, T0, dt / 3, 2 * dt / 3, P, tol=tol)
+
+
+def test_dense_epochs_and_partials():
+    """Dense states at many epochs equal separate steps on the same grid; the J["dt"] of dense output is the derivative with respect to each epoch's
+    offset (finite differences of the dense state); partials=False returns states only."""
+    a = Adapter(CIS_MODEL, step_s=1800.0)
+    z, u, dt = CASES["cislunar"]["z"], {"dv": np.array([0.0, 1e-3, 0.0])}, 86400.0
+    res = a.step(z, u, T0, dt, P)
+    taus = np.array([0.0, 900.0, 1800.0, 30000.0, 43200.0, 86400.0])
+    dn = res.dense(T0 + taus, partials=True)
+    assert res.dense(T0 + taus).J is None and np.allclose(np.asarray(res.dense(T0 + taus).z), np.asarray(dn.z), rtol=0, atol=0)
+    for k in (2, 4, 5):                                               # epochs on nodes: a separate step of that length on the same grid
+        step_k = a.step(z, u, T0, taus[k], P)
+        assert np.max(np.abs(np.asarray(dn.z[k]) - np.asarray(step_k.z))) <= 1e-12 * np.max(np.abs(z))
+    assert np.max(np.abs(np.asarray(dn.z[0]) - (z + np.concatenate([np.zeros(3), u["dv"]])))) < 1e-12      # at t: after the impulse
+    h = 1.0
+    fd = (np.asarray(res.dense(T0 + taus[1:4] + h).z) - np.asarray(res.dense(T0 + taus[1:4] - h).z)) / (2 * h)
+    assert np.max(np.abs(fd - np.asarray(dn.J["dt"][1:4]))) / np.max(np.abs(fd)) < 1e-8

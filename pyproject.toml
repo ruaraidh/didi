@@ -3,7 +3,7 @@ name = "didi"
 version = "0.0.1"
 description = "Fast, differentiable, batched numerical orbit propagation in JAX: Earth, Moon and interplanetary space"
 requires-python = ">=3.10"
-dependencies = ["numpy", "jax", "dbep @ git+https://github.com/ruaraidh/dbep.git@91eb9cbc7b7fdbad01d2e6b09b163910c9c920f7"]   # dbep 0.7.0 (DBE-P/0.7); not on PyPI
+dependencies = ["numpy", "jax", "dbep @ git+https://github.com/ruaraidh/dbep.git@08c3840bbb90fce4625844903708b62bfe436cce"]   # dbep 0.7.2 (DBE-P/0.7); not on PyPI
 
 [project.optional-dependencies]
 test = ["pytest", "jplephem", "scipy"]

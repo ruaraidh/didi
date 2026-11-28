@@ -30,8 +30,16 @@ Which parameters are differentiated is fixed at construction (`differentiate=`; 
 Status bits (DBE-P section 10, bit k is the value 1 << k): 3 (8) the step leaves the ephemeris window, 5 (32) a non-finite state. Nothing raises
 inside jit.
 
-Capability level 0: dense output is MIGRATION step 2, and the levels of DBE-P are cumulative (level 2 includes dense), although every block of
-level 2 is already returned.
+Dense output (MIGRATION step 2; capability level 2). `res.dense(t_vec, partials)` evaluates epochs inside the step on the step's own grid:
+the RK8 node states (t + k h) are recomputed, and each epoch is reached by one partial RK8 step from the node before it, as `Propagator`'s
+output does. It is as accurate as the nodes (8th order; no interpolation formula), equals the step at t + dt, and agrees with a half-length
+step to rounding (measured 4e-16 relative per Jacobian block; the step's own accuracy by step-size halving is about 1e-15 on the test cases).
+With `partials=False` no tangent is propagated: the cost is that of one step without derivatives. With `partials=True` one forward-mode pass
+over the inputs (state, controls, t, parameters) carries the node tangents once for all epochs; J["dt"] is the derivative with respect to each
+epoch's own offset (the observation time tag) and comes from one extra jvp.
+Memory of one dense call: the node states, (n + 1) x 6 floats, and with partials their tangents, (n + 1) x 6 x c with c = 6 + 3 (dv) +
+3 m (acc) + the differentiated parameters + 1 (t); n = round(dt / step_s). Example: one day at 600 s with 4 parameters and no acc is
+145 x 6 x 14 floats, 97 kB.
 """
 from __future__ import annotations
 
@@ -113,7 +121,7 @@ class Adapter:
             profile="orbital/1", time=dbep.TimeConvention("TDB", "J2000", "s"),
             state=(dbep.Slice("r", 3, "position", "km", "ICRF", centre), dbep.Slice("v", 3, "velocity", "km/s", "ICRF", centre)),
             controls=tuple(controls), params=self._params,
-            capabilities=dbep.Capabilities(level=0, dense=False, batch=False, jit=True, reverse=False),
+            capabilities=dbep.Capabilities(level=2, dense=True, batch=False, jit=True, reverse=False),
             ephemeris=EPHEMERIS_ID)
         self._meta = self._d.state_meta()
 
@@ -123,6 +131,7 @@ class Adapter:
         cov = [self.eph.coverage(b) for b in self._bodies]
         self._window = (max(c[0] for c in cov), min(c[1] for c in cov))
         self._run = jax.jit(self._flow_and_jac, static_argnums=(2,))
+        self._run_dense = jax.jit(self._dense_run, static_argnums=(2, 4))
 
     def _gm_default(self, body):
         if body == self.model.central and self.model.gm_central is not None:
@@ -154,12 +163,72 @@ class Adapter:
                "p": {k: v for k, v in pp.items() if k in self._diff}}
         fixed = {k: v for k, v in pp.items() if k not in self._diff}
         z1, J = self._run(inp, fixed, n)
-        return dbep.StepResult(z=z1, J=J, status=self._status(z1, inp["t"], inp["dt"]), meta=self._meta, _dense=None)
+
+        def dense(t_vec, partials=False):
+            taus = jnp.atleast_1d(jnp.asarray(t_vec, dtype=jnp.float64)) - inp["t"]
+            zs, Js = self._run_dense(inp, fixed, n, taus, bool(partials))
+            return dbep.DenseResult(z=zs, meta=self._meta, J=Js)
+
+        return dbep.StepResult(z=z1, J=J, status=self._status(z1, inp["t"], inp["dt"]), meta=self._meta, _dense=dense)
 
     # ------------------------------------------------------------------------------------------------------------ the map
     def _flow_and_jac(self, inp, fixed, n):
         g = lambda i: self._flow(i, fixed, n)
         return g(inp), jax.jacfwd(g)(inp)
+
+    def _parts(self, inp, fixed, n):
+        """(state after the impulse, one(y, k, t_k, length)): one RK8 step of `length` from the state y at the epoch t_k, with the control
+        acceleration of the sub-interval of node k. Shared by the step and the dense output."""
+        z, u = inp["z"], inp["u"]
+        p = {**fixed, **inp["p"]}
+        m = self.model
+        gm = {b: p[f"gm:{dbep_name(b)}"] for b in self._gm_bodies}
+        srp_coeff = p["cr_a_m"] * 1e6 if m.srp else 0.0                       # km^2/kg -> m^2/kg, didi's unit
+        force = m.bind(self._stub, gm=gm)
+        dv = u["dv"] if self.dv_frame == "ICRF" else rtn_matrix(z[:3], z[3:]) @ u["dv"]
+        per = n // self.acc_intervals if self.acc_intervals else n
+        acc_u = u.get("acc")
+
+        def one(y, k, t_k, length):
+            pos, rot = rows_at(self.eph, self._bodies, self._oriented, t_k + _C * length)      # the 12 stage epochs
+            a_ctrl = jnp.zeros(3) if acc_u is None else acc_u[k // per]
+            f = lambda r, P, R, s: force(r, P, R, s) + a_ctrl
+            return rk8_step(f, y, length, pos, rot, srp_coeff, self.stage_unroll)
+
+        return z.at[3:].add(dv), one
+
+    def _nodes(self, inp, fixed, n, h):
+        """(node states (n + 1, 6) at t + k h, the step function): the grid of a step, kept for its dense output."""
+        y0, one = self._parts(inp, fixed, n)
+        t = inp["t"]
+
+        def body(y, k):
+            yn = one(y, k, t + k * h, h)
+            return yn, yn
+        _, ys = jax.lax.scan(body, y0, jnp.arange(n))
+        return jnp.concatenate([y0[None], ys]), one
+
+    def _dense_states(self, inp_wo_dt, fixed, n, h, taus):
+        """States at the offsets `taus` from the start: one partial RK8 step from the node before each epoch (as `Propagator` does), on the grid
+        of the step (h fixed), so the dense output is as accurate as the nodes and equals the step at its end."""
+        Y, one = self._nodes({**inp_wo_dt, "dt": h * n}, fixed, n, h)
+        k = jnp.clip(jnp.floor(jax.lax.stop_gradient(taus) / h), 0, n - 1).astype(jnp.int32)
+        t = inp_wo_dt["t"]
+        return jax.vmap(lambda kk, tau: one(Y[kk], kk, t + kk * h, tau - kk * h))(k, taus)
+
+    def _dense_run(self, inp, fixed, n, taus, partials):
+        """(states (m, 6), Jacobian tree with a leading m axis or None). The grid is the step's (h = dt / n, not differentiated). J["dt"] is the
+        derivative with respect to each epoch's own offset (the observation time tag, DBE-P section 7), J["t"] the shift of the start at fixed
+        offsets; the other blocks are relative to the start of the step. Without `partials` no tangent is propagated."""
+        h = jax.lax.stop_gradient(inp["dt"]) / n
+        i = {k: v for k, v in inp.items() if k != "dt"}
+        f = lambda ii, tt: self._dense_states(ii, fixed, n, h, tt)
+        zs = f(i, taus)
+        if not partials:
+            return zs, None
+        J = jax.jacfwd(f, argnums=0)(i, taus)                                     # z, u, t, p: one forward pass shared by all epochs
+        J["dt"] = jax.jvp(lambda tt: f(i, tt), (taus,), (jnp.ones_like(taus),))[1]   # z_i depends on tau_i only: one jvp gives every d z_i / d tau_i
+        return zs, J
 
     def _flow(self, inp, fixed, n):
         z, u, t, dt = inp["z"], inp["u"], inp["t"], inp["dt"]
