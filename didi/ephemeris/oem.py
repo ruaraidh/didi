@@ -117,7 +117,7 @@ def load_segment(path) -> Segment:
 
 
 def with_apophis(eph=None):
-    """The DE440 ephemeris (or `eph`) with Apophis (`"apophis"`, NAIF 20099942) added from the shipped segment `data/apophis_2020_2029.npz`: a fit of the JPL
+    """The DE440 ephemeris (or `eph`) with Apophis (`"apophis"`, NAIF 20099942) added from the shipped segment `didi/data/apophis_2020_2029.npz`: a fit of the JPL
     solution in the OEM file (2020-01-01 to 2029-04-11, ending two days before the 2029-04-13 Earth encounter, which the 3-hour OEM does not resolve)."""
     from .. import DATA_DIR
     from .chebyshev import Ephemeris

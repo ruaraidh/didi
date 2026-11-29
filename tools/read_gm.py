@@ -1,6 +1,6 @@
 """Read the BODY<id>_GM values [km^3/s^2] of a NAIF text PCK (gm_de431.tpc and the like) into a JSON file.
 
-    python tools/read_gm.py gm_de431.tpc data/gm_de431.json
+    python tools/read_gm.py gm_de431.tpc didi/data/gm_de431.json
 """
 from __future__ import annotations
 import json, re, sys

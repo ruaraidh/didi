@@ -133,7 +133,7 @@ class Ephemeris:
 
     @classmethod
     def load(cls, path=None) -> "Ephemeris":
-        """Load the `.npz` written by `tools/extract_chebyshev.py` (default: the DE440 window 2000-2100 shipped in `data/`)."""
+        """Load the `.npz` written by `tools/extract_chebyshev.py` (default: the DE440 window 2000-2100 shipped in `didi/data/`)."""
         d = np.load(path or DATA_DIR / "de440_2000_2100.npz")
         names = sorted({k.rsplit("_", 1)[0] for k in d.files})
         keys, segs = [], []

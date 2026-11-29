@@ -1,6 +1,6 @@
 """Extract the Chebyshev coefficients of a type-2 SPK (JPL DE short ephemeris) for a time window into one .npz file.
 
-    python tools/extract_chebyshev.py de432s.bsp data/de432s_2000_2050.npz --start 2000-01-01 --end 2100-01-01
+    python tools/extract_chebyshev.py de432s.bsp didi/data/de432s_2000_2050.npz --start 2000-01-01 --end 2100-01-01
 
 Per segment (centre -> target) the file holds, under the key `c<centre>_t<target>`:
     coef   (records, 3, n_coef)  coefficients in km, ascending degree (x, y, z)
