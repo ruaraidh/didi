@@ -310,7 +310,7 @@ and the chained transition matrix agrees with finite differences to 1e-7.
 
 ## DBE-P 0.9: the environment, any frame, the hidden switch (MIGRATION.md step 3b, done 2026-11-28)
 
-`didi/dbep_environment.py`: `DidiEnvironment`, a `dbep.TreeEnvironment` over the DE440 segments (id "de440+pck00011"). The tree follows the kernel
+`didi/dbep_environment.py`: `DidiEnvironment`, a `dbep.TreeEnvironment` over the DE440 segments (id "de440+pck00011"; "de440+pck00011+era-p76" since the Earth model below). The tree follows the kernel
 (EARTH and MOON hang from BARY:EARTH), so the Moon relative to the Earth is summed below the Earth-Moon barycentre (equal to the two segments to
 1e-12 km), never from SSB states. Planets and barycentres are named apart: the shipped kernel has the Mars and outer-planet system barycentres only,
 so they are BARY:MARS ... BARY:PLUTO, `MARS` is refused, and the adapter's third-body GMs are gm:BARY:MARS etc. (before, `MARS` silently meant the
@@ -349,3 +349,12 @@ Checks (`tests/test_dbep_bodies.py`, dbep 0.9.0; an Eros-like body, GM 4.46e-4 k
   * the GM as a state slice or a parameter: the same state exactly and the same sensitivity (DBE-P section 12, rule 5);
   * a coupling that ignores the body's stage state fails five of the tests.
 Not yet: occultation by the integrated body (no radius), a gravity field of the body, several integrated bodies.
+
+## The Earth's rotation (2026-11-29)
+
+`didi/orientation/earth.py` replaces the IAU polynomials for the Earth (0.3 deg off at J2000, 0.9 deg in 2040: they leave out UT1 - TT) with the
+Earth rotation angle at UT1 = UTC and the IAU 1976 precession, no nutation (the terms left out amount to up to about 0.005 deg by their published amplitudes; not measured here). The leap seconds and TDB - TT are in
+`didi/timescales.py`. It is the one Earth model: `BODY:EARTH` of `DidiEnvironment` (id "de440+pck00011+era-p76") and the rotation of the Earth's
+gravity field. The `orient:EARTH:*` parameters keep their meaning (constant terms of the pole, constant and linear terms of W). Checked against
+SOFA's iauPmat76 and iauEra00 test values and the IAU 1982 GMST (`tests/test_earth_rotation.py`). Needed by gogo's step G3, whose stations sit in
+`BODY:EARTH`. A modern model (IAU 2006/2000A with tabulated EOP) is for later.
