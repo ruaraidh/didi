@@ -38,7 +38,7 @@ Implement `dbep.EphemerisProvider` on the Chebyshev ephemeris (state of a body r
 `SwitchingBackend` / `layout_backend` change the centre of integration inside a step and replace `arc_backends` (DBE-P 0.9 replaced the rule "a central-body change is a step boundary").
 This also does step 5 below: orientation is the environment's `BODY:<B>` axes, not a separate capability.
 
-## 4. Integrated asteroid and statics in the state
+## 4. Integrated asteroid and statics in the state (done 2026-11-29: `didi/dbep_bodies.py`, `BodyAdapter(IntegratedBody(...))`)
 
 `bodies={"EROS": IntegratedBody(central="SUN", perturbers=..., gm="state"|"param")}` adds `r:EROS`, `v:EROS` and optionally `gm:EROS`. No back-reaction in v1, so the native `J["z"]` is block lower triangular.
 *Done when:* a request for the spacecraft relative to the integrated body passes the conversion and finite-difference checks (the centre is an entity in `z`; `J["z"]` is not the native one).
