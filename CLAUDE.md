@@ -20,6 +20,8 @@ Read first: `PLAN.md` (propagator plan and decisions), `MIGRATION.md` (rename an
   (`MARS` is refused: the shipped kernel has `BARY:MARS`), and the IAU orientation of Earth, Moon (with its periodic terms) and Mars as `BODY:<B>` axes with `orient:<B>:<sub>`
   parameters. Every adapter's `environment()` returns it and its id is `meta.ephemeris`. Never add a second ephemeris or orientation model elsewhere.
 * **Centre of integration:** invisible to the consumer (DBE-P section 8.2, rule 10). A change of central body inside a step is `SwitchingBackend` (`didi/dbep_switching.py`).
+* **Integrated bodies:** a body whose state the consumer estimates is in the state (`BodyAdapter`, `didi/dbep_bodies.py`): `r`, `v` relative to it, `r:<B>`, `v:<B>` relative to its central body,
+  its GM a parameter or a state slice (the same numbers). No back-reaction: the native J["z"] is block lower triangular (tested).
 * A change that affects the protocol (a Jacobian definition, a shape, a unit) is not made here: it goes through the `dbep` spec.
 * Accuracy claims need their measured validity range (altitude, duration), as in `PLAN.md`. Do not state an accuracy without the test that shows it.
 

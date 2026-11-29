@@ -330,3 +330,22 @@ Checks (dbep 0.9.0):
     inside the second step) pass; a dense epoch after the switch against finite differences; a step that does not cross a switch is its arc's
     back-end exactly. A composition without the shortening of the first piece in J["t"] fails the check (78 % error).
   * `tests/test_dbep_conversion.py` (EARTH, SUN, SSB requests) and `tests/test_dbep_conformance.py` pass with the environment.
+
+## Integrated body in the state (MIGRATION.md step 4, done 2026-11-29)
+
+`didi/dbep_bodies.py`: `IntegratedBody(name, central, perturbers, gm, gm_in)` and `BodyAdapter(body, step_s, third_bodies=, srp=)`, a subclass
+of `Adapter` (its grid, dense output, Jacobians and status bits). Native state: the spacecraft relative to the body (`r`, `v`, centre `<B>`), the
+body relative to its central body (`r:<B>`, `v:<B>`, centre e.g. SUN), and `gm:<B>` when `gm_in="state"` (else the parameter `gm:<B>`). One
+RK8 step (`rk8_step_n`, the DOP853 tableau for any state size) integrates both: the body is a point mass of its central body plus perturbers;
+the spacecraft is didi's `ForceModel` centred on the body (its GM, third bodies of the ephemeris relative to the body at each stage, cannonball
+SRP); no back-reaction. `make_body_backend(..., state=)` gives other frames through `dbep.Converted` (the body is an entity of z).
+Checks (`tests/test_dbep_bodies.py`, dbep 0.9.0; an Eros-like body, GM 4.46e-4 km^3/s^2, at 1.46 AU, the spacecraft at 50 km, 6 h steps):
+  * the motion against scipy DOP853 on pure numpy right-hand sides: body 1e-4 km at 2.2e8 km, spacecraft relative position 1e-8 km;
+  * the native J["z"] block lower triangular (exact zeros); `check_step_jacobians`, `check_dense`, `check_chaining` (with the measured steps:
+    the body's GM 1e-5 of it, Jupiter's 0.5 of it, see the test), also with SRP and Jupiter perturbing both;
+  * requests relative to the SUN and the EARTH: the state equals native r + r:<B> + the Sun's offset (1e-6 km), J["z"] equals T J T^-1 with T
+    the entity conversion (1e-12), J["p"] equals T J["p"], dense consistent. Not by finite differences: a 50 km orbit in a 2.2e8 km state has no
+    step that is both above float64 noise and inside the linear range;
+  * the GM as a state slice or a parameter: the same state exactly and the same sensitivity (DBE-P section 12, rule 5);
+  * a coupling that ignores the body's stage state fails five of the tests.
+Not yet: occultation by the integrated body (no radius), a gravity field of the body, several integrated bodies.
