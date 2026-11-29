@@ -52,7 +52,7 @@ def test_descriptor_and_requirement_check(case):
                                 dbep.SliceRequest("v", centre="EARTH", axes="ICRF", unit="km/s")))
     dbep.check(dbep.Requires("orbital/1", level=2, dense=True, roles=("position", "velocity"), state=native, controls=("dv", "acc"),
                              params=("cr_a_m", "gm:EARTH"), estimated=("cr_a_m", "gm:EARTH", "gm:SUN", "gm:MOON")), d)
-    assert d.ephemeris == "de440+pck00011" == a.environment().id and d.capabilities.level == 2 and d.capabilities.dense
+    assert d.ephemeris == "de440+pck00011+era-p76" == a.environment().id and d.capabilities.level == 2 and d.capabilities.dense
     frame = "RTN:EARTH" if a.dv_frame == "RTN" else "ICRF"
     assert {c.name: c.frame for c in d.controls} == {"dv": frame, "acc": "ICRF"}
     dbep.check(dbep.Requires("orbital/1", control_frames=(("dv", frame),)), d)

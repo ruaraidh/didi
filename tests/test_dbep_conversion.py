@@ -48,7 +48,7 @@ def converted(request):
 
 
 def test_environment_states():
-    assert ENV.id == "de440+pck00011"
+    assert ENV.id == "de440+pck00011+era-p76"
     x = relative("EARTH", T0)
     assert 3.5e5 < np.linalg.norm(x[:3]) < 4.1e5                                                       # km: the Moon from the Earth
     with pytest.raises(KeyError):
@@ -61,7 +61,7 @@ def test_requested_coordinates(converted):
     c, b = converted
     d = b.describe()
     dbep.check(dbep.Requires("orbital/1", level=2, dense=True, state=state_request(c), control_frames=(("dv", "ICRF"),)), d)
-    assert [s.centre for s in d.state] == [c, c] and d.ephemeris == "de440+pck00011"
+    assert [s.centre for s in d.state] == [c, c] and d.ephemeris == "de440+pck00011+era-p76"
     z = X_MOON + relative(c, T0)
     res = b.step(z, U, T0, DT, P)
     native = Adapter(MOON_MODEL, 300.0).step(X_MOON, U, T0, DT, P)

@@ -1,4 +1,4 @@
-"""Phase 2: the simple IAU orientation of Earth, Moon and Mars.
+"""Phase 2: the orientation of Earth, Moon and Mars (the Earth's own tests, with external reference values, are in test_earth_rotation.py).
 
 There is no SPICE here, so besides algebra the models are checked against physics that the DE440 ephemeris gives independently: the obliquity of the
 Earth and of Mars (angle between the pole and the orbit normal), the tilt of the lunar pole to the ecliptic, and the direction of the Earth seen
@@ -12,6 +12,7 @@ import pytest
 
 from didi.constants import DAY_S
 from didi.orientation import iau_model
+from didi.timescales import tdb_minus_tt
 
 import ephemeris_np as eph
 
@@ -46,9 +47,12 @@ def test_scalar_batch_and_jit_agree(body):
         np.testing.assert_allclose(np.asarray(m.rotation(float(t[k]))), batch[k], atol=1e-15)
 
 
-def test_earth_at_j2000_is_the_published_constants():
+def test_earth_at_j2000_is_the_mean_pole_and_the_rotation_angle():
+    """At J2000 the mean pole of date is the ICRF z axis; W + 90 deg is the Earth rotation angle at UT1 = TDB - 64.184 s - (TDB - TT) (UT1 = UTC)."""
     ra, dec, w = (math.degrees(float(x)) for x in iau_model("earth").angles(0.0))
-    assert (ra, dec) == (0.0, 90.0) and w == pytest.approx(190.147, abs=1e-12)
+    assert (ra, dec) == (0.0, 90.0)
+    era = math.degrees(2 * math.pi * (0.7790572732640 + 1.00273781191135448 * (-64.184 - float(tdb_minus_tt(0.0))) / DAY_S)) % 360.0
+    assert ((w + 90.0 - era) + 180.0) % 360.0 - 180.0 == pytest.approx(0.014506 / 3600.0, abs=2e-7)
 
 
 def test_the_moon_series_equals_the_per_day_form_of_the_report():
@@ -89,15 +93,19 @@ def era_deg(t):
     return 360.0 * ((0.7790572732640 + 1.00273781191135448 * (t / DAY_S)) % 1.0)
 
 
-def test_the_earth_prime_meridian_is_the_rotation_angle_up_to_ut1_minus_tt():
-    """W + 90 degrees is the Earth rotation angle. They differ by about 0.3 degrees: UT1 - TT of about 64 s at 2000 (0.27 degrees) is not in the simple model."""
+def test_the_earth_prime_meridian_is_the_rotation_angle_with_ut1_minus_tt():
+    """W + 90 deg = ERA(UT1) + (GMST - ERA) - z: with the precession terms taken out, W + 90 deg - ERA(TT) is -(TT - UT1) times the rotation rate,
+    TT - UT1 = 32.184 s + the leap seconds, 64.184 to 69.184 s over 2000-2040 (0.27 to 0.29 deg, which the IAU polynomials left out)."""
+    from didi.orientation.earth import CENTURY_S, gmst_minus_era, precession_angles
     m = iau_model("earth")
     t = times(100, seed=4, span_years=40.0)
     w = np.degrees(np.asarray(m.angles(t)[2]))
-    diff = ((w + 90.0 - era_deg(t)) + 180.0) % 360.0 - 180.0
-    assert np.all(np.abs(diff) < 0.35) and np.all(diff < -0.1)
-    rate = np.degrees(m.spin_rate) * DAY_S - 360.0 * 1.00273781191135448               # IAU minus ERA rate [deg/day]
-    assert rate == pytest.approx(1.1e-5, abs=3e-6)
+    T = t / CENTURY_S
+    prec = np.degrees(np.asarray(gmst_minus_era(T)) - np.asarray(precession_angles(T)[1]))
+    diff = ((w + 90.0 - era_deg(t) - prec) + 180.0) % 360.0 - 180.0
+    rate = 360.0 * 1.00273781191135448 / DAY_S                                 # deg/s
+    assert np.all(diff < -64.18 * rate + 1e-6) and np.all(diff > -69.19 * rate - 1e-6)
+    assert np.any(diff < -69.0 * rate) and np.any(diff > -65.0 * rate)         # both ends of the leap-second table are visited
 
 
 def orbit_normal(name, t0, n, step=5 * DAY_S):

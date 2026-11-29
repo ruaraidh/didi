@@ -17,7 +17,7 @@ Read first: `PLAN.md` (propagator plan and decisions), `MIGRATION.md` (rename an
 * **Units and time:** km, s, kg (and derived units; no metres, no Newtons). TDB seconds past J2000. float64.
 * **Names:** no `.` or `,`; `:` separates qualifiers (`gm:EROS`, `orient:MOON:ra0`).
 * **Environment (DBE-P 0.9, section 8.7):** didi's models are one `DidiEnvironment` (`didi/dbep_environment.py`): DE440 as a tree, with planets and barycentres named apart
-  (`MARS` is refused: the shipped kernel has `BARY:MARS`), and the IAU orientation of Earth, Moon (with its periodic terms) and Mars as `BODY:<B>` axes with `orient:<B>:<sub>`
+  (`MARS` is refused: the shipped kernel has `BARY:MARS`), and the orientation of Earth (rotation angle with UT1 = UTC, IAU 1976 precession: `didi/orientation/earth.py`), Moon (IAU, with its periodic terms) and Mars (IAU) as `BODY:<B>` axes with `orient:<B>:<sub>`
   parameters. Every adapter's `environment()` returns it and its id is `meta.ephemeris`. Never add a second ephemeris or orientation model elsewhere.
 * **Centre of integration:** invisible to the consumer (DBE-P section 8.2, rule 10). A change of central body inside a step is `SwitchingBackend` (`didi/dbep_switching.py`).
 * **Integrated bodies:** a body whose state the consumer estimates is in the state (`BodyAdapter`, `didi/dbep_bodies.py`): `r`, `v` relative to it, `r:<B>`, `v:<B>` relative to its central body,

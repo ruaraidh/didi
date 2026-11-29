@@ -1,4 +1,4 @@
-"""didi's models as a DBE-P environment (DBE-P 0.9, section 8.7): the DE440 Chebyshev ephemeris as a tree, and the IAU orientation of the Earth,
+"""didi's models as a DBE-P environment (DBE-P 0.9, section 8.7): the DE440 Chebyshev ephemeris as a tree, and the orientation of the Earth,
 the Moon and Mars, so that back-ends, conversions and the consumer's geometry use one instance of each model.
 
     env = DidiEnvironment()
@@ -13,12 +13,14 @@ segment for Mars and the outer planets, so `MARS`, `JUPITER`, ... are refused: t
 models use, with the system GM). The tree follows the kernel's segments (EARTH and MOON hang from BARY:EARTH), so the Moon relative to the Earth is
 summed below the Earth-Moon barycentre and never formed from two SSB states.
 
-Axes: ICRF, ECLIPJ2000, BODY:EARTH, BODY:MOON, BODY:MARS (`didi.orientation.iau`, the IAU 2015 constants of pck00011.tpc; for the Moon the IAU
-mean-Earth/polar-axis frame with its 13 libration terms, not the DE440 principal axes, which the shipped kernel does not carry).
+Axes: ICRF, ECLIPJ2000, BODY:EARTH, BODY:MOON, BODY:MARS (`didi.orientation`): the Earth's mean equator and Greenwich meridian of date (the
+Earth rotation angle with UT1 = UTC and the IAU 1976 precession, no nutation, `didi.orientation.earth`); Moon and Mars the IAU
+2015 constants of pck00011.tpc, for the Moon the IAU mean-Earth/polar-axis frame with its 13 libration terms, not the DE440 principal axes,
+which the shipped kernel does not carry.
 
 Parameters orient:<B>:ra0, :dec0, :W0 [rad] and :rate [rad/s] for B in EARTH, MOON, MARS: the constant terms of the pole's right ascension and
-declination and of the prime meridian, and the linear rate of the prime meridian. Their defaults are the IAU values, so the nominal environment
-is the IAU model exactly; the polynomial, quadratic and periodic terms stay as the IAU gives them.
+declination and of the prime meridian, and the linear rate of the prime meridian. Their defaults are the models' values, so the nominal
+environment is the model exactly; the other terms (polynomial, periodic; for the Earth precession and UT1 - TDB) stay as the model gives them.
 """
 from __future__ import annotations
 
@@ -26,13 +28,12 @@ import jax.numpy as jnp
 import numpy as np
 
 import dbep
-from dbep.helpers import TreeEnvironment, quat_mul, quat_x, quat_z
+from dbep.helpers import TreeEnvironment
 
-from .constants import DAY_S
 from .ephemeris import Ephemeris
-from .orientation.iau import CENTURY_S, MODELS
+from .orientation.iau import MODELS
 
-ENVIRONMENT_ID = "de440+pck00011"
+ENVIRONMENT_ID = "de440+pck00011+era-p76"        # DE440; Moon and Mars from pck00011; the Earth: rotation angle and IAU 1976 precession
 
 # NAIF ids of the DE440 segments shipped with didi -> DBE-P names
 NAIF_NAMES = {0: "SSB", 10: "SUN", 3: "BARY:EARTH", 399: "EARTH", 301: "MOON", 1: "BARY:MERCURY", 199: "MERCURY", 2: "BARY:VENUS",
@@ -55,30 +56,24 @@ def _segment_fn(seg):
 
 
 def _orientation_params(body: str) -> tuple:
-    m = MODELS[body.lower()]
-    vals = {"ra0": np.deg2rad(m.ra[0]), "dec0": np.deg2rad(m.dec[0]), "W0": np.deg2rad(m.pm[0]), "rate": np.deg2rad(m.pm[1]) / DAY_S}
+    vals = dict(zip(SUBS, MODELS[body.lower()].constants()))
     units = {"ra0": "rad", "dec0": "rad", "W0": "rad", "rate": "rad/s"}
     return tuple(dbep.Param(f"orient:{body}:{s}", (), float(vals[s]), units[s], True) for s in SUBS)
 
 
 def _orientation_fn(body: str):
-    """fn(t, p) -> quaternion of BODY:<body> relative to ICRF (body-fixed components to ICRF components), the IAU model with its constant and
-    linear terms taken from p."""
+    """fn(t, p) -> quaternion of BODY:<body> relative to ICRF (body-fixed components to ICRF components): didi's model of the body
+    (`didi.orientation`) with its constant and linear terms taken from p."""
     m = MODELS[body.lower()]
 
     def q(t, p):
-        t = jnp.asarray(t, dtype=jnp.float64)
-        T, d = t / CENTURY_S, t / DAY_S
-        ra = p[f"orient:{body}:ra0"] + jnp.deg2rad(m.ra[1] * T + m.ra[2] * T * T)
-        dec = p[f"orient:{body}:dec0"] + jnp.deg2rad(m.dec[1] * T + m.dec[2] * T * T)
-        w = p[f"orient:{body}:W0"] + p[f"orient:{body}:rate"] * t + jnp.deg2rad(m.pm[2] * d * d)
-        if m.phase:
-            th = jnp.deg2rad(jnp.asarray(m.phase) + jnp.asarray(m.rate) * T + jnp.asarray(m.quad) * T * T)
-            ra = ra + jnp.deg2rad(jnp.sin(th) @ jnp.asarray(m.ra_amp))
-            dec = dec + jnp.deg2rad(jnp.cos(th) @ jnp.asarray(m.dec_amp))
-            w = w + jnp.deg2rad(jnp.sin(th) @ jnp.asarray(m.pm_amp))
-        # x_body = R3(W) R1(90 deg - dec) R3(90 deg + ra) x_icrf, so body -> ICRF is the active rotation qz(90 + ra) qx(90 - dec) qz(W)
-        return quat_mul(quat_mul(quat_z(jnp.pi / 2 + ra), quat_x(jnp.pi / 2 - dec)), quat_z(w))
+        ra, dec, w = m.angles_with(t, *(p[f"orient:{body}:{s}"] for s in SUBS))
+        # x_body = R3(W) R1(90 deg - dec) R3(90 deg + ra) x_icrf, so body -> ICRF is the active rotation qz(a) qx(b) qz(c), a = 90 deg + ra,
+        # b = 90 deg - dec, c = W, written in closed form: four sines and cosines instead of six and two quaternion products (float64
+        # trigonometry is the cost of a pose under vmap: 2.2 times faster for a station transform, measured)
+        a, b = jnp.pi / 2 + ra, jnp.pi / 2 - dec
+        cb, sb, hp, hm = jnp.cos(b / 2), jnp.sin(b / 2), (a + w) / 2, (a - w) / 2
+        return jnp.stack([cb * jnp.cos(hp), sb * jnp.cos(hm), sb * jnp.sin(hm), cb * jnp.sin(hp)])
     return q
 
 

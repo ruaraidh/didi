@@ -1,12 +1,13 @@
-"""Simple IAU orientation of Earth, Moon and Mars: the direction of the north pole (right ascension, declination) and the prime meridian W,
-as polynomials plus trigonometric terms, from the IAU Working Group on Cartographic Coordinates and Rotational Elements.
+"""Orientation of Earth, Moon and Mars: the direction of the north pole (right ascension, declination) and the prime meridian W. Moon and Mars
+are the IAU expressions (polynomials plus trigonometric terms, from the IAU Working Group on Cartographic Coordinates and Rotational Elements);
+the Earth is the Earth rotation angle with the IAU 1976 precession (`didi.orientation.earth`), in the same form.
 
     model = iau_model("moon")
     R = model.rotation(t_tdb_s)          # (..., 3, 3): ICRF axes -> body-fixed axes, t in TDB seconds past J2000
     pole = model.pole(t_tdb_s)           # unit vector of the body's north pole in ICRF axes
 
 Sources (the constants are copied from the NAIF text PCK `pck00011.tpc`, which follows the IAU 2015 report):
-  * Earth: the IAU polynomial expressions (no nutation or polar motion, no UT1-TT: an accuracy of a fraction of a degree).
+  * Earth: not the IAU polynomials (they leave out UT1 - TT and were 0.3 to 0.9 deg off over 2000-2040) but `didi.orientation.earth`.
   * Moon: the IAU 2009 series (13 trigonometric terms, the libration), as kept in pck00011.tpc. A mean Earth / polar axis frame.
   * Mars: the IAU 2015 model (Kuchynka et al. 2014), with its trigonometric terms. Note: a gravity field is defined in the frame of the
     pole and prime meridian used when it was fitted; the Mars file loaded in `didi` may use an older IAU Mars model (about 0.2 deg different).
@@ -25,6 +26,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from ..constants import DAY_S, JULIAN_YEAR_S
+from .earth import EarthModel
 
 CENTURY_S = 100.0 * JULIAN_YEAR_S
 
@@ -47,27 +49,29 @@ class IauModel:
 
     def angles(self, t):
         """(ra, dec, W) in radians at `t` [s past J2000 TDB] (scalar or array)."""
-        t = jnp.asarray(t, float)
+        return self.angles_with(t, *self.constants())
+
+    def constants(self):
+        """(ra0, dec0, W0, rate) [rad, rad, rad, rad/s]: the constant terms of the pole and the constant and linear terms of W."""
+        return (float(np.deg2rad(self.ra[0])), float(np.deg2rad(self.dec[0])), float(np.deg2rad(self.pm[0])), float(np.deg2rad(self.pm[1]) / DAY_S))
+
+    def angles_with(self, t, ra0, dec0, w0, rate):
+        """(ra, dec, W) [rad] at `t` [s past J2000 TDB] with the four `constants()` replaced (their defaults give `angles`; traceable)."""
+        t = jnp.asarray(t, jnp.float64)
         T, d = t / CENTURY_S, t / DAY_S
-        ra = self.ra[0] + self.ra[1] * T + self.ra[2] * T * T
-        dec = self.dec[0] + self.dec[1] * T + self.dec[2] * T * T
-        w = self.pm[0] + self.pm[1] * d + self.pm[2] * d * d
+        ra = ra0 + jnp.deg2rad(self.ra[1] * T + self.ra[2] * T * T)
+        dec = dec0 + jnp.deg2rad(self.dec[1] * T + self.dec[2] * T * T)
+        w = w0 + rate * t + jnp.deg2rad(self.pm[2] * d * d)
         if self.phase:
             th = jnp.deg2rad(jnp.asarray(self.phase) + jnp.asarray(self.rate) * T[..., None] + jnp.asarray(self.quad) * (T * T)[..., None])
-            s, c = jnp.sin(th), jnp.cos(th)
-            ra = ra + s @ jnp.asarray(self.ra_amp)
-            dec = dec + c @ jnp.asarray(self.dec_amp)
-            w = w + s @ jnp.asarray(self.pm_amp)
-        return jnp.deg2rad(ra), jnp.deg2rad(dec), jnp.deg2rad(w)
+            ra = ra + jnp.deg2rad(jnp.sin(th) @ jnp.asarray(self.ra_amp))
+            dec = dec + jnp.deg2rad(jnp.cos(th) @ jnp.asarray(self.dec_amp))
+            w = w + jnp.deg2rad(jnp.sin(th) @ jnp.asarray(self.pm_amp))
+        return ra, dec, w
 
     def rotation(self, t):
         """Rotation matrix (..., 3, 3) from ICRF axes to the body-fixed axes: x_body = R x_icrf."""
-        ra, dec, w = self.angles(t)
-        a, d, g = jnp.pi / 2 + ra, jnp.pi / 2 - dec, w
-        z, o = jnp.zeros_like(a), jnp.ones_like(a)
-        rz = lambda th: jnp.stack([jnp.stack([jnp.cos(th), jnp.sin(th), z], -1), jnp.stack([-jnp.sin(th), jnp.cos(th), z], -1), jnp.stack([z, z, o], -1)], -2)
-        rx = lambda th: jnp.stack([jnp.stack([o, z, z], -1), jnp.stack([z, jnp.cos(th), jnp.sin(th)], -1), jnp.stack([z, -jnp.sin(th), jnp.cos(th)], -1)], -2)
-        return rz(g) @ rx(d) @ rz(a)
+        return _rotation(*self.angles(t))
 
     def pole(self, t):
         """Unit vector of the north pole in ICRF axes (..., 3)."""
@@ -100,6 +104,15 @@ _MARS_ARGS = (
     (104.792680, 95700.4387578, 0.0), (95.391654, 0.5042615, 0.0))
 
 
+def _rotation(ra, dec, w):
+    """M = R3(W) R1(90 deg - dec) R3(90 deg + ra) (..., 3, 3), ICRF axes to body-fixed axes."""
+    a, d, g = jnp.pi / 2 + ra, jnp.pi / 2 - dec, w
+    z, o = jnp.zeros_like(a), jnp.ones_like(a)
+    rz = lambda th: jnp.stack([jnp.stack([jnp.cos(th), jnp.sin(th), z], -1), jnp.stack([-jnp.sin(th), jnp.cos(th), z], -1), jnp.stack([z, z, o], -1)], -2)
+    rx = lambda th: jnp.stack([jnp.stack([o, z, z], -1), jnp.stack([z, jnp.cos(th), jnp.sin(th)], -1), jnp.stack([z, -jnp.sin(th), jnp.cos(th)], -1)], -2)
+    return rz(g) @ rx(d) @ rz(a)
+
+
 def _padded(values, start, n):
     out = [0.0] * n
     out[start:start + len(values)] = values
@@ -107,9 +120,7 @@ def _padded(values, start, n):
 
 
 MODELS = {
-    "earth": IauModel(
-        "earth", "pck00011.tpc / IAU: BODY399_POLE_RA, POLE_DEC, PM (polynomials only)",
-        ra=(0.0, -0.641, 0.0), dec=(90.0, -0.557, 0.0), pm=(190.147, 360.9856235, 0.0)),
+    "earth": EarthModel(),
     "moon": IauModel(
         "moon", "pck00011.tpc: BODY301_* (IAU 2009 series, 13 libration arguments)",
         ra=(269.9949, 0.0031, 0.0), dec=(66.5392, 0.0130, 0.0), pm=(38.3213, 13.17635815, -1.4e-12),
