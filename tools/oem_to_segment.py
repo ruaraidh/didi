@@ -1,4 +1,4 @@
-"""Fit an OEM file to a Chebyshev segment and save it:  python tools/oem_to_segment.py apophis.oem data/apophis_2020_2029.npz --t-end 2029-04-11"""
+"""Fit an OEM file to a Chebyshev segment and save it:  python tools/oem_to_segment.py apophis.oem didi/data/apophis_2020_2029.npz --t-end 2029-04-11"""
 import argparse, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

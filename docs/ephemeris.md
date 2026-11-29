@@ -1,6 +1,6 @@
 # Ephemeris (phase 3)
 
-Positions and velocities of the Sun, planets, Earth and Moon from DE440 Chebyshev coefficients (2000-01-01 to 2100-01-01, `data/de440_2000_2100.npz`).
+Positions and velocities of the Sun, planets, Earth and Moon from DE440 Chebyshev coefficients (2000-01-01 to 2100-01-01, `didi/data/de440_2000_2100.npz`).
 
 ## Use
 
@@ -48,7 +48,7 @@ Outside the window a compiled function extends the end records silently; `check_
 positions and velocities of the OEM epochs (`tools/oem_to_segment.py` does it from the command line); the report gives the residuals at the epochs and the jumps between records.
 The added body changes the ephemeris pytree structure, so kernels compile once for it (once, the first time the new structure is used).
 
-**Apophis.** The shipped segment (`data/apophis_2020_2029.npz`, 640 kB, 2-day records of 16 coefficients) is a fit of the JPL solution in `apophis.oem` (2020-2035, 3-hour
+**Apophis.** The shipped segment (`didi/data/apophis_2020_2029.npz`, 640 kB, 2-day records of 16 coefficients) is a fit of the JPL solution in `apophis.oem` (2020-2035, 3-hour
 steps, Hermite degree 15). It reproduces the OEM epochs to 6 cm and 1 um/s, with 1.6 cm jumps between records; between the epochs it agrees with the file's own degree-15 Hermite
 interpolation to 2 mm. It **ends on 2029-04-11**: on 2029-04-13 Apophis passes 38,000 km from the Earth and the heliocentric path bends within about 1.5 h, which 3-hour samples do not resolve
 (the 2-day records through the encounter are wrong by up to 1200 km). `check_range` rejects epochs after the end. The OEM carries no GM for Apophis; it is not a gravitating body here.

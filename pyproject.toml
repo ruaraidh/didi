@@ -20,3 +20,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["didi", "didi.ephemeris", "didi.gravity", "didi.orientation", "didi.forces", "didi.integrate", "didi.ensemble", "didi.validate"]
+
+[tool.setuptools.package-data]
+didi = ["data/*.npz", "data/*.json", "data/gravity/*"]

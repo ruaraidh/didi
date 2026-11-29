@@ -14,7 +14,7 @@ from pathlib import Path
 
 import jax
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"      # extracted ephemeris, GM values, gravity fields
+DATA_DIR = Path(__file__).resolve().parent / "data"      # extracted ephemeris, GM values, gravity fields (package data: installed with didi)
 
 
 def enable_x64() -> None:
